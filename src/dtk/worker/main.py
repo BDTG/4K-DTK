@@ -55,7 +55,6 @@ from dtk.core.logging import get_logger
 from dtk.core.redis import get_redis
 from dtk.core.types import Platform, TaskState
 from dtk.db.models import Task as TaskRow
-from dtk.models import Author, Content, Page
 from dtk.ops import webhooks
 from dtk.services import archive, snapshots, tasks
 from dtk.services.fetch import Explanation, FetchContext, FetchResult, FetchService
@@ -775,13 +774,12 @@ class TaskWorker:
         Free data: the request has already been paid for. Failures here are
         logged and dropped - a snapshot is never worth failing a task over.
         """
-        interval = int(config.get("snapshot.min_interval_seconds"))
         try:
-            for item in _snapshot_targets(parsed):
-                if isinstance(item, Content):
-                    await snapshots.record_content(session, item, min_interval=interval)
-                elif isinstance(item, Author):
-                    await snapshots.record_author(session, item, min_interval=interval)
+            await snapshots.record_parsed(
+                session,
+                parsed,
+                min_interval=int(config.get("snapshot.min_interval_seconds")),
+            )
         except Exception as exc:
             log.warning("worker.snapshot_failed", error=f"{type(exc).__name__}: {exc}")
 
@@ -808,14 +806,6 @@ class TaskWorker:
             return
         if written:
             log.debug("worker.archived", contents=written)
-
-
-def _snapshot_targets(parsed: Any) -> tuple[Any, ...]:
-    if isinstance(parsed, Content | Author):
-        return (parsed,)
-    if isinstance(parsed, Page):
-        return tuple(i for i in parsed.items if isinstance(i, Content | Author))
-    return ()
 
 
 def _result_payload(

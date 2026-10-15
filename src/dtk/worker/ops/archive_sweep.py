@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any, Final
 from dtk.core.errors import ContentPrivate, DtkError, ErrorCode, Internal, InvalidParam
 from dtk.core.logging import get_logger
 from dtk.core.types import Platform
-from dtk.services import archive
+from dtk.services import archive, snapshots
 from dtk.services.fetch import FetchContext
 from dtk.worker import registry
 
@@ -263,6 +263,7 @@ async def backfill(
         written = await archive.record(
             session, (page_model,), store_raw=bool(config.get("archive.store_raw"))
         )
+        await _record_page_snapshots(session, page_model, config)
         await session.commit()
         archived += written
 
@@ -285,6 +286,25 @@ async def backfill(
         "archived": archived,
         "stopped": stopped,
     }
+
+
+async def _record_page_snapshots(session: AsyncSession, page_model: Any, config: Any) -> None:
+    """Fold one walked page into the metric history, as the endpoint path does.
+
+    The single page a watchlist run fetches at ``pages=1`` is folded in by the
+    worker; a deeper run that skipped the fold would quietly stop feeding the
+    one table the watchlist exists for. The parse has already happened, so the
+    rows are free data - and a failure is logged rather than raised, because a
+    snapshot is never worth failing a walk over.
+    """
+    try:
+        await snapshots.record_parsed(
+            session,
+            page_model,
+            min_interval=int(config.get("snapshot.min_interval_seconds")),
+        )
+    except Exception as exc:
+        log.warning("archive.backfill.snapshot_failed", error=f"{type(exc).__name__}: {exc}")
 
 
 def _platform(params: Mapping[str, Any]) -> Platform:

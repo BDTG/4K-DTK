@@ -20,7 +20,7 @@ from dtk.core.logging import get_logger
 from dtk.core.redis import get_redis
 from dtk.core.types import Platform
 from dtk.db.models import ContentSnapshot
-from dtk.models import Author, Content
+from dtk.models import Author, Content, Page
 
 log = get_logger(__name__)
 
@@ -108,4 +108,25 @@ async def record_author(session: AsyncSession, author: Author, *, min_interval: 
     return True
 
 
-__all__ = ["DEDUP_KEY", "record_author", "record_content"]
+async def record_parsed(session: AsyncSession, parsed: Any, *, min_interval: int) -> None:
+    """Fold one parsed model into the metric history.
+
+    What every caller holding a result wants: a single item records itself, a
+    page records each of its items, anything else records nothing. The worker
+    and the backfill walker share this one fold, so a run that walked several
+    pages cannot drift from one that walked a single page.
+    """
+    if isinstance(parsed, Content | Author):
+        items: tuple[Any, ...] = (parsed,)
+    elif isinstance(parsed, Page):
+        items = tuple(item for item in parsed.items if isinstance(item, Content | Author))
+    else:
+        return
+    for item in items:
+        if isinstance(item, Content):
+            await record_content(session, item, min_interval=min_interval)
+        elif isinstance(item, Author):
+            await record_author(session, item, min_interval=min_interval)
+
+
+__all__ = ["DEDUP_KEY", "record_author", "record_content", "record_parsed"]
