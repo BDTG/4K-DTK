@@ -40,6 +40,11 @@ class Image(_Base):
 class VideoStream(_Base):
     url: str
     urls: list[str] = Field(default_factory=list)
+    #: The platform's source id for this rendition. Douyin's upload tier is
+    #: reached by handing this to ``/aweme/v1/play/`` - see
+    #: :mod:`dtk.media.original`. Kept even though the signed URLs expire,
+    #: because the id does not.
+    uri: str | None = None
     width: int | None = None
     height: int | None = None
     bitrate: int | None = None

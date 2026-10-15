@@ -36,7 +36,7 @@ from dtk.core.errors import Internal, InvalidParam, MediaWithheld, NotFound
 from dtk.core.logging import get_logger
 from dtk.core.types import Platform
 from dtk.db.models import ArchivedContent
-from dtk.media import DownloaderBusy, DownloaderUnavailable
+from dtk.media import DownloaderBusy, DownloaderUnavailable, original
 from dtk.media import plan as planner
 from dtk.services import archive, downloads
 from dtk.services.fetch import FetchContext
@@ -126,6 +126,17 @@ async def run(
     await downloads.adopt(session, download, row)
 
     plan = downloads.plan_for(row, max_file_bytes=int(config.get("media.max_file_bytes")))
+    # The ladder's top gear can be a fraction of the upload; when it is, the
+    # original goes first and every ladder stream stays behind it as a mirror.
+    if row.platform == Platform.DOUYIN:
+        plan = await original.maybe_promote(
+            deps.pool,
+            deps.transport,
+            deps.signers,
+            session,
+            row.media if isinstance(row.media, dict) else None,
+            plan,
+        )
     if plan.empty:
         detail = "; ".join(plan.skipped) or "this post has no downloadable media"
         await downloads.fail(session, download_id, detail)

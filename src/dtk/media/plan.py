@@ -218,11 +218,23 @@ def _mirrors(source: dict[str, Any], platform: Platform) -> tuple[list[str], lis
 
 
 def _video_streams(media: dict[str, Any]) -> list[dict[str, Any]]:
-    """The video and its alternate bitrates, as one ordered list.
+    """The video and its alternate bitrates, ordered by what we want to store.
 
-    The parser's own order is kept. It puts the watermark-free stream first,
-    and reordering by bitrate here would quietly prefer a larger file with a
-    watermark burned into it.
+    Biggest first, watermark last. Both halves are deliberate:
+
+    * **Biggest first** so a post whose ladder tops out at 1440x2560 or
+      2160x2880 does not get stored as the 1080p `play_addr` the parser put
+      first. The parser's order answers "which address is clean", not "which
+      rendition is best", and this module is the one allowed to answer the
+      second question - storing the 1080p copy of a 2K post is leaving the
+      larger file on disk for nothing.
+    * **Watermark last** preserves what the parser's order was protecting. A
+      burned-in watermark is not recoverable by any later gear, so a clean
+      smaller file always beats a larger marked one; only when every clean
+      stream has failed does a marked one get fetched.
+
+    Ties keep their original relative order, so an equal-size pair of streams
+    resolves the same way it did before.
     """
     streams: list[dict[str, Any]] = []
     video = media.get("video")
@@ -231,7 +243,23 @@ def _video_streams(media: dict[str, Any]) -> list[dict[str, Any]]:
     alternates = media.get("streams")
     if isinstance(alternates, list):
         streams.extend(entry for entry in alternates if isinstance(entry, dict))
-    return streams
+    return sorted(
+        streams,
+        key=lambda entry: (
+            bool(entry.get("watermark")),
+            -_pixels(entry),
+        ),
+    )
+
+
+def _pixels(stream: dict[str, Any]) -> int:
+    """Pixel count of one rendition, 0 when it declares no usable geometry."""
+    try:
+        width = int(stream.get("width") or 0)
+        height = int(stream.get("height") or 0)
+    except (TypeError, ValueError):
+        return 0
+    return width * height if width > 0 and height > 0 else 0
 
 
 def build(
