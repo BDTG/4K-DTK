@@ -98,6 +98,7 @@ def test_orientation(width: int | None, height: int | None, expected: str) -> No
         (360, 640, "sd"),
         (720, 1280, "hd"),
         (1080, 1920, "fhd"),
+        (1440, 2560, "2k"),
         (2160, 3840, "uhd"),
         (None, None, "unknown"),
     ],

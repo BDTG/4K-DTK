@@ -68,7 +68,8 @@ LONG_BUCKET: Final = "long"
 RESOLUTION_CLASSES: Final[tuple[tuple[int, str], ...]] = (
     (720, "sd"),
     (1080, "hd"),
-    (2160, "fhd"),
+    (1440, "fhd"),
+    (2160, "2k"),
 )
 HIGHEST_RESOLUTION: Final = "uhd"
 
@@ -153,13 +154,25 @@ def script_of(*texts: str | None) -> str:
 
 
 def _video_geometry(content: Content) -> tuple[int | None, int | None]:
-    """Width and height of the best stream we know about."""
-    video = content.media.video
-    if video is not None and video.width and video.height:
-        return video.width, video.height
-    for stream in content.media.streams:
-        if stream.width and stream.height:
-            return stream.width, stream.height
+    """Width and height of the best stream we know about.
+
+    Best means largest, not "the main stream": ``media.video`` is the
+    watermark-free ``play_addr`` pick, whose 1080p geometry is the smaller
+    truth about a post whose ladder tops out at 2160x2880. Taking the main
+    stream's numbers labelled every UHD post ``fhd`` - true of one rendition,
+    wrong about the best file this instance can store.
+    """
+    best: tuple[int, int] | None = None
+    for stream in (content.media.video, *content.media.streams):
+        if (
+            stream is not None
+            and stream.width
+            and stream.height
+            and (best is None or stream.width * stream.height > best[0] * best[1])
+        ):
+            best = (stream.width, stream.height)
+    if best is not None:
+        return best
     for image in content.media.images:
         if image.width and image.height:
             return image.width, image.height

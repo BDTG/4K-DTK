@@ -2404,6 +2404,7 @@
       "sd": "SD",
       "hd": "HD",
       "fhd": "Full HD",
+      "2k": "2K",
       "uhd": "4K",
       "unknown": "Unknown"
     },
