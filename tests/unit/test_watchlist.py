@@ -22,6 +22,7 @@ def entry(**overrides: object) -> SimpleNamespace:
         "kind": "author",
         "target_id": "MS4wLjABAAAAexample",
         "interval_seconds": 3600,
+        "pages": 1,
         "consecutive_failures": 0,
     }
     fields.update(overrides)
@@ -45,6 +46,23 @@ class TestTaskFor:
     def test_the_platform_is_part_of_the_endpoint(self):
         endpoint, _ = watchlist.task_for(entry(platform="tiktok"))
         assert endpoint == "tiktok.author_posts"
+
+    def test_a_deeper_watch_reuses_the_backfill_walk(self):
+        """Pages above one are a walk rather than a fetch: one endpoint task is
+        one request, so the deeper run submits the operation that pages the
+        feed by cursor and archives every page it lands on."""
+        endpoint, params = watchlist.task_for(entry(pages=4))
+        assert endpoint == "archive.backfill"
+        assert params == {
+            "platform": "douyin",
+            "author_id": "MS4wLjABAAAAexample",
+            "pages": 4,
+        }
+
+    def test_pages_beyond_one_do_not_change_a_watched_post(self):
+        # A post is a single fetch; the depth of a feed means nothing to it.
+        endpoint, _ = watchlist.task_for(entry(kind="content", target_id="7408", pages=3))
+        assert endpoint == "douyin.content_detail"
 
     def test_every_kind_has_a_capability_and_a_parameter(self):
         # The three tables have to agree or a kind is unroutable at runtime.

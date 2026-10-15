@@ -250,6 +250,21 @@ async def due(
 
 def task_for(entry: WatchlistEntry) -> tuple[str, dict[str, Any]]:
     """The endpoint and parameters one run submits."""
+    if entry.kind == "author" and entry.pages > 1:
+        # More than one page is a walk, not a fetch, and the walker already
+        # exists: the backfill operation pages an author's feed by cursor,
+        # archives every page it lands on and folds each into the snapshot
+        # history. One endpoint task cannot walk - one task is one request -
+        # so a deeper watch reuses the operation rather than growing a second
+        # paging loop beside it.
+        return (
+            "archive.backfill",
+            {
+                "platform": entry.platform,
+                "author_id": entry.target_id,
+                "pages": int(entry.pages),
+            },
+        )
     endpoint = f"{entry.platform}.{CAPABILITY[entry.kind]}"
     params: dict[str, Any] = {PARAMETER[entry.kind]: entry.target_id}
     if entry.kind == "author":
