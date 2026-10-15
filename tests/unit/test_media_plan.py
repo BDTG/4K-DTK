@@ -238,6 +238,81 @@ def test_the_stored_name_is_kept_so_an_albums_slides_stay_apart() -> None:
     }
 
 
+def test_the_largest_clean_rendition_is_fetched_first() -> None:
+    """A 2K or 4K post must not be stored as its own 1080p copy.
+
+    The parser leads with the watermark-free `play_addr`, which is 1080p on
+    most posts even when the ladder carries a much larger clean rendition
+    (measured: 1440x2560 at 4.3 MB sitting behind a 1080x1920 at 3.3 MB). The
+    mirror order is what decides which one lands on disk, so it has to answer
+    "best" rather than "first the parser mentioned".
+    """
+    result = planner.build(
+        {
+            "video": {"url": VIDEO, "urls": [], "width": 1080, "height": 1920},
+            "streams": [
+                {"url": VIDEO_ALT, "urls": [], "width": 1440, "height": 2560},
+                {
+                    "url": VIDEO_ALT + "?720",
+                    "urls": [],
+                    "width": 720,
+                    "height": 1280,
+                },
+            ],
+            "covers": [],
+            "images": [],
+        },
+        Platform.DOUYIN,
+        max_file_bytes=512 * MB,
+    )
+    video = next(item for item in result.items if item.kind == "video")
+    assert video.mirrors[0] == VIDEO_ALT
+
+
+def test_a_watermarked_rendition_stays_behind_every_clean_one() -> None:
+    """The old parser order protected this: a burned-in watermark is not
+    recoverable by any other gear, so a clean 1080p copy beats a larger
+    marked one - even though the marked file is bigger."""
+    result = planner.build(
+        {
+            "video": {"url": VIDEO, "urls": [], "width": 1080, "height": 1920},
+            "streams": [
+                {
+                    "url": VIDEO_ALT + "?wm",
+                    "urls": [],
+                    "width": 2160,
+                    "height": 3840,
+                    "watermark": True,
+                },
+            ],
+            "covers": [],
+            "images": [],
+        },
+        Platform.DOUYIN,
+        max_file_bytes=512 * MB,
+    )
+    video = next(item for item in result.items if item.kind == "video")
+    assert video.mirrors[0] == VIDEO
+    assert video.mirrors[-1] == VIDEO_ALT + "?wm"
+
+
+def test_a_rendition_without_geometry_is_treated_as_the_smallest_not_dropped() -> None:
+    """An undeclared size is not zero quality - the URL may still be the only
+    mirror there is, so it stays in the list and lands last."""
+    result = planner.build(
+        {
+            "video": {"url": VIDEO, "urls": [], "width": 1080, "height": 1920},
+            "streams": [{"url": VIDEO_ALT, "urls": []}],
+            "covers": [],
+            "images": [],
+        },
+        Platform.DOUYIN,
+        max_file_bytes=512 * MB,
+    )
+    video = next(item for item in result.items if item.kind == "video")
+    assert video.mirrors == (VIDEO, VIDEO_ALT)
+
+
 def test_nothing_reaches_a_filename_that_could_leave_the_directory() -> None:
     """Both parts are ours and already validated; this is the belt.
 

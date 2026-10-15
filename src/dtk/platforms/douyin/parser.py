@@ -239,6 +239,8 @@ def _stream(addr: Node, *, watermark: bool, fallback: Node | None = None) -> Vid
     return VideoStream(
         url=image.url,
         urls=image.urls,
+        uri=optional_str(addr.get("uri"))
+        or (optional_str(fallback.get("uri")) if fallback is not None else None),
         width=width,
         height=height,
         bitrate=None,
