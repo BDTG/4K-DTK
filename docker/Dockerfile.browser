@@ -91,6 +91,12 @@ RUN sh /tmp/package-mirrors.sh && rm /tmp/package-mirrors.sh
 # Chromium's shared-library and font dependencies. The CJK fonts are not
 # cosmetic: a browser that cannot render the platform's own script measures text
 # differently from every real visitor, and font metrics are a fingerprint.
+#
+# libatomic1 is for Playwright's node driver, not for Chromium: python:3.12-slim
+# does not carry it, and without it every browser context dies with
+# "libatomic.so.1: cannot open shared object file" while /rpc/health still
+# reports backend=cloak. Do not put a comment inside the list below - a "#" in
+# the middle of a backslash-continued RUN swallows the rest of the command.
 RUN if [ -n "${CLOAKBROWSER_COMMIT}" ]; then \
       apt-get update && apt-get install --no-install-recommends -y \
         ca-certificates \
@@ -100,6 +106,7 @@ RUN if [ -n "${CLOAKBROWSER_COMMIT}" ]; then \
         libasound2 \
         libatk-bridge2.0-0 \
         libatk1.0-0 \
+        libatomic1 \
         libatspi2.0-0 \
         libcairo2 \
         libcups2 \
