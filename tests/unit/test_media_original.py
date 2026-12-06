@@ -110,7 +110,11 @@ async def test_worker_probes_only_douyin(
         signers=None,
     )
     monkeypatch.setattr(media_download.downloads, "get", AsyncMock(return_value=download))
-    monkeypatch.setattr(media_download, "_content", AsyncMock(return_value=row))
+    # `_content` answers with the row it read AND the identity that fetched it,
+    # so a fake row alone now fails at `source.row`.
+    monkeypatch.setattr(
+        media_download, "_content", AsyncMock(return_value=media_download._Source(row))
+    )
     monkeypatch.setattr(media_download.downloads, "adopt", AsyncMock())
     monkeypatch.setattr(media_download.downloads, "plan_for", lambda *args, **kwargs: plan)
     monkeypatch.setattr(media_download.downloads, "fail", AsyncMock())
