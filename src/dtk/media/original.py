@@ -25,6 +25,7 @@ it was; the ladder's streams are still there and still downloadable.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import Mapping
 from dataclasses import replace
@@ -85,6 +86,24 @@ RATIO_BY_SHORT_EDGE: Final[Mapping[int, str]] = MappingProxyType(
 #: best (measured: 1.9 MB against a 20.65 MB upload for the same 1080x1920 post).
 #: So it stays in the rotation as a second question, not as the only one.
 DEFAULT_RATIO: Final = "default"
+
+#: One refusal is not an answer. The CDN rejects a link the play endpoint has
+#: just signed often enough to matter: measured 2026-12-07 on post
+#: 7716494254562069435, three of four downloads answered the redirect with a 403
+#: on the CDN hop and the fourth answered the 50.79 MB upload, same identity,
+#: same parameters, seconds apart. Without a retry the download silently keeps
+#: the ladder's 6.59 MB transcode and reads as "this post is only 6 MB".
+#:
+#: Four rather than three because the refusals arrive in bursts: the same post
+#: answered 403 on three consecutive probes and then served the upload 4 s later.
+PROBE_ATTEMPTS: Final = 4
+
+#: Seconds between attempts. Long enough for a rejected edge to rotate, short
+#: enough that a download already in flight does not notice. Measured with
+#: four attempts at this spacing: 10 of 12 downloads promoted, against 1 of 4
+#: with no retry. A doubling backoff spanning ~10 s was measured too and moved
+#: nothing (also 10 of 12), so the budget stays cheap rather than patient.
+PROBE_RETRY_DELAY: Final = 1.5
 
 
 def _probe_params(uri: str, ratio: str) -> dict[str, str]:
@@ -175,6 +194,8 @@ async def probe_original(
     session: AsyncSession,
     uri: str,
     media: Mapping[str, Any] | None = None,
+    *,
+    min_bytes: int = 0,
 ) -> tuple[str, int] | None:
     """Return ``(cdn_url, size)`` for the biggest upload we can reach, or ``None``.
 
@@ -190,6 +211,11 @@ async def probe_original(
     ``None`` is the common answer and never an error: no usable identity, a
     refused signature, a WAF page, or a probe that found nothing better all
     mean "keep the plan as it was".
+
+    ``min_bytes`` is the ladder's own best size. An answer at or below it is not
+    accepted on the first try - the endpoint serves whichever tier it likes for
+    a ratio it was asked, so the retry budget is spent looking for one above the
+    ladder rather than on the first number that arrives.
     """
     try:
         identity = await _usable_identity(pool, session)
@@ -216,7 +242,39 @@ async def probe_original(
 
     best: tuple[str, int] | None = None
     for ratio in ratios:
-        probed = await _probe_once(sender, transport, signers, uri, ratio)
+        probed: tuple[str, int] | None = None
+        last_size: int | None = None
+        for attempt in range(PROBE_ATTEMPTS):
+            probed = await _probe_once(sender, transport, signers, uri, ratio)
+            if probed is not None:
+                log.debug(
+                    "media.original.probe_answer",
+                    ratio=ratio,
+                    size=probed[1],
+                    min_bytes=min_bytes,
+                )
+                # An answer below the ladder's own best is not a result: the
+                # endpoint serves whichever tier it likes for a given ratio, so
+                # a small file is a reason to ask again, not an answer. Measured
+                # 2026-12-07: `ratio=1440p` on a 4K post answered 4.2 MB while
+                # the ladder already held 6.59 MB and the upload was 50.79 MB.
+                if probed[1] > min_bytes:
+                    break
+                # The same small answer twice means this ratio maps to that
+                # asset on this post; asking a third time just spends the
+                # download's seconds. Only a refusal (None) is worth repeating.
+                if last_size == probed[1]:
+                    break
+                last_size = probed[1]
+            if attempt + 1 < PROBE_ATTEMPTS:
+                log.info(
+                    "media.original.probe_retry",
+                    ratio=ratio,
+                    attempt=attempt + 1,
+                    attempts=PROBE_ATTEMPTS,
+                    size=None if probed is None else probed[1],
+                )
+                await asyncio.sleep(PROBE_RETRY_DELAY)
         if probed is None:
             continue
         if best is None or probed[1] > best[1]:
@@ -342,7 +400,24 @@ async def maybe_promote(
         # has is still the best on offer.
         return plan
 
-    probed = await probe_original(pool, transport, signers, session, str(uri), media)
+    streams: list[Mapping[str, Any]] = [video]
+    alternates = (media or {}).get("streams")
+    if isinstance(alternates, list):
+        streams.extend(entry for entry in alternates if isinstance(entry, Mapping))
+
+    # The best the ladder can already give. Handed to the probe as its floor, so
+    # the retry budget is spent on answers above it and not on the first
+    # transcode that comes back.
+    ladder_best = 0
+    for stream in streams:
+        try:
+            ladder_best = max(ladder_best, int(stream.get("size_bytes") or 0))
+        except (TypeError, ValueError):
+            continue
+
+    probed = await probe_original(
+        pool, transport, signers, session, str(uri), media, min_bytes=ladder_best
+    )
     if not probed:
         return plan
     original_url, original_size = probed
@@ -351,10 +426,6 @@ async def maybe_promote(
         (item.mirrors[0] for item in plan.items if item.kind == "video" and item.mirrors),
         None,
     )
-    streams: list[Mapping[str, Any]] = [video]
-    alternates = (media or {}).get("streams")
-    if isinstance(alternates, list):
-        streams.extend(entry for entry in alternates if isinstance(entry, Mapping))
     selected = next(
         (
             stream
@@ -377,8 +448,19 @@ async def maybe_promote(
             reason="ladder_gear_is_not_smaller",
             original_size=original_size,
             selected_size=selected_size,
+            hint="the play endpoint answered below the ladder; another download often reaches the upload",
         )
-        return plan
+        # Say it where the operator can see it, not only in the log: a post whose
+        # upload was out of reach this time is stored as its best transcode, and
+        # silence there reads as "that is all the post has".
+        return replace(
+            plan,
+            skipped=(
+                *plan.skipped,
+                "the upload probe answered smaller than the ladder's best gear; "
+                "starting the download again often gets the original",
+            ),
+        )
 
     log.info(
         "media.original.promoted",
