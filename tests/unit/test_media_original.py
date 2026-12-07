@@ -49,7 +49,10 @@ async def test_promotion_compares_the_first_selected_mirror(
 
     result = await original.maybe_promote(None, None, None, None, media, plan)
 
-    assert result is plan
+    # The mirrors are untouched - the probe found nothing bigger - but the plan
+    # now says so instead of returning silently.
+    assert result.items == plan.items
+    assert any("download again" in note for note in result.skipped)
 
 
 @pytest.mark.asyncio
@@ -197,3 +200,136 @@ class TestRatioAnswers:
         `default` alone - which is the downgrade this whole change exists to
         stop, arriving through the back door."""
         assert original.ladder_ratio({"video": {"width": width, "height": height}}) is not None
+
+
+class _Response:
+    """The slice of a transport response the probe reads."""
+
+    def __init__(
+        self, status: int, headers: dict[str, str] | None = None, final_url: str | None = None
+    ) -> None:
+        self.status = status
+        self.headers = {k.lower(): v for k, v in (headers or {}).items()}
+        self.final_url = final_url
+
+    def header(self, name: str) -> str | None:
+        return self.headers.get(name.lower())
+
+
+class _Signer:
+    """Signs by returning the request untouched; the transport is the fake here."""
+
+    async def sign(self, *args: Any, **kwargs: Any) -> Any:
+        return SimpleNamespace(headers={}, query=None, signed_url=lambda url: url)
+
+
+class _Transport:
+    """Answers `/aweme/v1/play/` with a redirect, then the CDN hop with a script.
+
+    Calls alternate: an odd one is the play endpoint, an even one is the CDN the
+    redirect named. ``cdn_statuses`` is consumed one entry per CDN hop, and
+    anything past the end answers 403, which is what the platform does when it
+    refuses a link it has just signed.
+    """
+
+    def __init__(
+        self, cdn_answers: list[int | tuple[int, int]], size: int = 50_788_292
+    ) -> None:
+        self._answers = list(cdn_answers)
+        self._size = size
+        self.calls = 0
+
+    async def request(self, identity: Any, spec: Any, timeout: float | None = None) -> _Response:
+        self.calls += 1
+        if self.calls % 2:
+            return _Response(302, {"location": "https://v9.douyinvod.com/upload.mp4"})
+        answer = self._answers.pop(0) if self._answers else 403
+        status, size = answer if isinstance(answer, tuple) else (answer, self._size)
+        if status == 200:
+            return _Response(
+                200,
+                {"content-type": "video/mp4", "content-range": f"bytes 0-0/{size}"},
+                final_url=spec.url,
+            )
+        return _Response(status, {"content-type": "text/html"})
+
+
+def _pool() -> SimpleNamespace:
+    identity = SimpleNamespace(
+        id="identity-1",
+        authenticated=False,
+        cookies={},
+        fingerprint={},
+        proxy_url=None,
+    )
+    return SimpleNamespace(
+        candidates=AsyncMock(return_value=[SimpleNamespace(identity_id="identity-1")]),
+        load=AsyncMock(return_value=identity),
+    )
+
+
+MEDIA_4K = {"video": {"uri": "video-uri", "width": 2160, "height": 3840}}
+
+
+@pytest.mark.asyncio
+async def test_a_refused_cdn_hop_is_asked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A 403 on the CDN hop is the platform refusing a link it just signed, and
+    it is intermittent: measured three of four downloads on one post, same
+    identity and parameters. Without the second question the ladder's transcode
+    is stored and the post reads as its own smaller file."""
+    monkeypatch.setattr(original, "PROBE_RETRY_DELAY", 0)
+    transport = _Transport([403, 403, 200])
+
+    probed = await original.probe_original(_pool(), transport, _Signer(), None, "video-uri", MEDIA_4K)
+
+    assert probed == ("https://v9.douyinvod.com/upload.mp4", 50_788_292)
+
+
+@pytest.mark.asyncio
+async def test_the_probe_gives_up_after_its_attempt_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A refusal is retried, but not forever: the ladder stays downloadable and
+    the download must not hang behind a probe that will never succeed."""
+    monkeypatch.setattr(original, "PROBE_RETRY_DELAY", 0)
+    transport = _Transport([])
+    ratios = len(original.ratio_answers(MEDIA_4K))
+
+    probed = await original.probe_original(_pool(), transport, _Signer(), None, "video-uri", MEDIA_4K)
+
+    assert probed is None
+    # Two requests per attempt (play, then the CDN hop), for every ratio.
+    assert transport.calls == 2 * original.PROBE_ATTEMPTS * ratios
+
+
+@pytest.mark.asyncio
+async def test_an_answer_below_the_ladder_is_asked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A small answer is a reason to ask again, not a result: the endpoint picks
+    the tier itself, so `ratio=1440p` on a 4K post can come back as 4.2 MB while
+    the ladder holds 6.59 MB and the upload is 50.79 MB."""
+    monkeypatch.setattr(original, "PROBE_RETRY_DELAY", 0)
+    transport = _Transport([(200, 4_206_819), (200, 50_788_292)])
+
+    probed = await original.probe_original(
+        _pool(), transport, _Signer(), None, "video-uri", MEDIA_4K, min_bytes=6_588_954
+    )
+
+    assert probed == ("https://v9.douyinvod.com/upload.mp4", 50_788_292)
+
+
+@pytest.mark.asyncio
+async def test_a_ratio_that_repeats_one_small_answer_is_not_asked_forever(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only refusals are worth repeating. A ratio that answers the same small
+    asset twice maps to that asset on this post, and spending the rest of the
+    budget on it just makes the download wait."""
+    monkeypatch.setattr(original, "PROBE_RETRY_DELAY", 0)
+    transport = _Transport([(200, 4_206_819), (200, 4_206_819), (200, 4_206_819)])
+
+    probed = await original.probe_original(
+        _pool(), transport, _Signer(), None, "video-uri", MEDIA_4K, min_bytes=6_588_954
+    )
+
+    # The best of a bad lot is still returned; maybe_promote's guard then
+    # declines it. What must not happen is four identical questions per ratio.
+    assert probed == ("https://v9.douyinvod.com/upload.mp4", 4_206_819)
+    assert transport.calls < 2 * original.PROBE_ATTEMPTS * len(original.ratio_answers(MEDIA_4K))
