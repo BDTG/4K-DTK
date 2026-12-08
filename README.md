@@ -445,8 +445,8 @@ You need Docker and Docker Compose. Start by cloning the repository — the comp
 the Dockerfiles and the migrations all live in it, and the default branch is v5:
 
 ```bash
-git clone https://github.com/Evil0ctal/Douyin_TikTok_Download_API.git
-cd Douyin_TikTok_Download_API
+git clone https://github.com/BDTG/4K-DTK.git
+cd 4K-DTK
 ```
 
 Nothing in the repository ships a default password or key, so write `.env` next:

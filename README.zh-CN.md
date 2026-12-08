@@ -380,8 +380,8 @@ bash install.zh.sh
 默认分支就是 v5：
 
 ```bash
-git clone https://github.com/Evil0ctal/Douyin_TikTok_Download_API.git
-cd Douyin_TikTok_Download_API
+git clone https://github.com/BDTG/4K-DTK.git
+cd 4K-DTK
 ```
 
 仓库里不带任何默认密码或密钥，接着生成 `.env`：
