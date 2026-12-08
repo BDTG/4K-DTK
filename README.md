@@ -1,7 +1,9 @@
 <div align="center">
 <a href="https://douyin.wtf/" alt="logo"><img src="./logo/logo.svg" width="120" alt="Douyin_TikTok_Download_API"/></a>
 </div>
-<h1 align="center">Douyin_TikTok_Download_API</h1>
+<h1 align="center">4K DTK</h1>
+
+<p align="center"><em>A fork of Douyin_TikTok_Download_API that stores the original upload, not the ladder's transcode.</em></p>
 
 <div align="center">
 
@@ -9,7 +11,7 @@
 
 🚀 A self-hosted data API for [Douyin](https://www.douyin.com) and [TikTok](https://www.tiktok.com). One `docker compose up`, an identity pool that maintains itself, and a REST API, MCP server and web console on top.
 
-Open source, free, and it runs on your own machine — no signup, no quota, nobody else in the path. It fetches posts, authors and comments, sounds, hashtags, live rooms, trending boards and search results, downloads video and image albums **without a watermark** (it picks the clean stream the platform already publishes rather than stripping anything), and keeps what it collects in your own PostgreSQL. A video it has downloaded can be turned into text on the same machine, offline, and an AI agent can drive all of it over MCP.
+Open source, free, and it runs on your own machine — no signup, no quota, nobody else in the path. It fetches posts, authors and comments, sounds, hashtags, live rooms, trending boards and search results, downloads video and image albums **without a watermark, at the quality the author uploaded** (it reaches the file the platform received, not the transcode it publishes, and never strips anything), and keeps what it collects in your own PostgreSQL. A video it has downloaded can be turned into text on the same machine, offline, and an AI agent can drive all of it over MCP.
 
 [![GitHub license](https://img.shields.io/github/license/Evil0ctal/Douyin_TikTok_Download_API?style=flat-square)](LICENSE)
 [![Release Version](https://img.shields.io/github/v/release/Evil0ctal/Douyin_TikTok_Download_API?style=flat-square)](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/releases/latest)
@@ -29,6 +31,43 @@ Open source, free, and it runs on your own machine — no signup, no quota, nobo
 [![Docker Image Size](https://img.shields.io/docker/image-size/evil0ctal/douyin_tiktok_download_api/latest?style=flat-square&logo=docker&color=2496ed)](https://hub.docker.com/r/evil0ctal/douyin_tiktok_download_api/tags)
 
 </div>
+
+## 📦 What this fork changes
+
+Upstream ships the platform's **ladder**, which is a list of transcodes. For a post
+uploaded in 4K the top rung is still a re-encode: on one measured post the best gear
+was 11.76 MB while the author's upload was 135.11 MB, and on another 6.59 MB against
+50.79 MB. Same pixels, a fraction of the detail.
+
+This fork keeps the upstream stack and adds the one call that reaches the upload
+itself, plus the things that broke while getting there:
+
+| Change | What it does |
+|---|---|
+| Original-upload probe (`src/dtk/media/original.py`) | asks `/aweme/v1/play/` for the rendition above the ladder, compares the real size with a one-byte range request, and prefers it only when it is genuinely larger |
+| Probe retries | the endpoint refuses a link it has just signed often enough to matter, so each ratio is asked up to four times, 1.5 s apart, and an answer at or below the ladder's own best is treated as a reason to ask again. Measured on the second post: 1 of 4 downloads promoted without the retry, 35 of 42 with it, 5 of 5 from an imported logged-in jar |
+| Real rendition labels | `resolution_class` is derived from the rendition actually stored, and the 2k band exists, so a 4K upload is not labelled `fullhd` |
+| Watchlist page depth | snapshot recording honors the page depth it was asked for |
+| `libatomic1` in the browser image | `python:3.12-slim` does not carry it, and without it every `/rpc/mint` answers 502 while `/rpc/health` still reports `backend: cloak` |
+
+Everything else, including the API surface, the console, the migrations and the
+docs, is upstream's.
+
+**Getting the upload reliably needs a logged-in jar**, not because this fork
+requires it but because the platform serves the upload tier to signed-in sessions:
+`dtk identity` has no import subcommand, so use the console's Identities page or
+`POST /api/v1/admin/identities/import` with the `cookies.txt` and the exact
+User-Agent it was copied from. Guest identities still reach it often, which is what
+the retries are for.
+
+**Upstream tracking.** This fork sits on upstream `v5.2.0` plus six commits. To move
+it forward, rebase rather than merge:
+
+```bash
+git remote add upstream https://github.com/Evil0ctal/Douyin_TikTok_Download_API.git
+git fetch upstream --tags
+git rebase v5.x.y     # then re-apply the libatomic1 line if the browser image changed
+```
 
 ## 💖 Sponsors
 

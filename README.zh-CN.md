@@ -1,7 +1,9 @@
 <div align="center">
 <a href="https://douyin.wtf/" alt="logo"><img src="./logo/logo.svg" width="120" alt="Douyin_TikTok_Download_API"/></a>
 </div>
-<h1 align="center">Douyin_TikTok_Download_API</h1>
+<h1 align="center">4K DTK</h1>
+
+<p align="center"><em>Douyin_TikTok_Download_API 的 fork：保存作者上传的原片，而不是平台的转码版本。</em></p>
 
 <div align="center">
 
@@ -9,7 +11,9 @@
 
 🚀 自部署的[抖音](https://www.douyin.com) / [TikTok](https://www.tiktok.com) 数据接口服务。一条 `docker compose up`，自动维护身份池，对外提供 REST API、MCP 与 Web 控制台。
 
-开源、免费、跑在你自己的机器上 —— 不用注册、没有配额、链路上没有第三方。它能取作品、作者和评论，音乐、话题、直播间、热榜和搜索结果，下载视频和图集时拿到的是**无水印**的流（它挑的是平台本来就提供的那条干净流，而不是「去掉」了什么），采集到的内容存在你自己的 PostgreSQL 里。下载下来的视频可以在同一台机器上离线转成文字，AI agent 也能通过 MCP 直接调用这一切。
+开源、免费、跑在你自己的机器上 —— 不用注册、没有配额、链路上没有第三方。它能取作品、作者和评论，音乐、话题、直播间、热榜和搜索结果，下载视频和图集时拿到的是**无水印、作者上传时的画质**（它取的是平台收到的那个文件，而不是平台对外发布的转码；也不做任何「去水印」处理），采集到的内容存在你自己的 PostgreSQL 里。下载下来的视频可以在同一台机器上离线转成文字，AI agent 也能通过 MCP 直接调用这一切。
+
+> **这是 fork：4K DTK。** 上游保存的是平台的转码阶梯，4K 作品存下来也只是重编码版本。本 fork 补上取原片的调用，并在平台拒绝时重试；逐项说明见英文 README 的 “What this fork changes”。实测两条作品：转码 11.76 MB 对原片 135.11 MB，转码 6.59 MB 对原片 50.79 MB。
 
 [![GitHub license](https://img.shields.io/github/license/Evil0ctal/Douyin_TikTok_Download_API?style=flat-square)](LICENSE)
 [![Release Version](https://img.shields.io/github/v/release/Evil0ctal/Douyin_TikTok_Download_API?style=flat-square)](https://github.com/Evil0ctal/Douyin_TikTok_Download_API/releases/latest)
