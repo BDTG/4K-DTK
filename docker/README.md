@@ -24,8 +24,8 @@ docker/
 Everything here runs from a checkout, so start with one if you do not have it:
 
 ```bash
-git clone https://github.com/Evil0ctal/Douyin_TikTok_Download_API.git
-cd Douyin_TikTok_Download_API
+git clone https://github.com/BDTG/4K-DTK.git
+cd 4K-DTK
 ```
 
 Write `.env` at the repository root next - nothing in the stack ships a default
