@@ -232,9 +232,7 @@ class _Transport:
     refuses a link it has just signed.
     """
 
-    def __init__(
-        self, cdn_answers: list[int | tuple[int, int]], size: int = 50_788_292
-    ) -> None:
+    def __init__(self, cdn_answers: list[int | tuple[int, int]], size: int = 50_788_292) -> None:
         self._answers = list(cdn_answers)
         self._size = size
         self.calls = 0
@@ -280,7 +278,9 @@ async def test_a_refused_cdn_hop_is_asked_again(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(original, "PROBE_RETRY_DELAY", 0)
     transport = _Transport([403, 403, 200])
 
-    probed = await original.probe_original(_pool(), transport, _Signer(), None, "video-uri", MEDIA_4K)
+    probed = await original.probe_original(
+        _pool(), transport, _Signer(), None, "video-uri", MEDIA_4K
+    )
 
     assert probed == ("https://v9.douyinvod.com/upload.mp4", 50_788_292)
 
@@ -293,7 +293,9 @@ async def test_the_probe_gives_up_after_its_attempt_budget(monkeypatch: pytest.M
     transport = _Transport([])
     ratios = len(original.ratio_answers(MEDIA_4K))
 
-    probed = await original.probe_original(_pool(), transport, _Signer(), None, "video-uri", MEDIA_4K)
+    probed = await original.probe_original(
+        _pool(), transport, _Signer(), None, "video-uri", MEDIA_4K
+    )
 
     assert probed is None
     # Two requests per attempt (play, then the CDN hop), for every ratio.
