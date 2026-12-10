@@ -236,9 +236,14 @@ class _Transport:
         self._answers = list(cdn_answers)
         self._size = size
         self.calls = 0
+        self.last_spec: Any = None
+        self.play_specs: list[Any] = []
 
     async def request(self, identity: Any, spec: Any, timeout: float | None = None) -> _Response:
         self.calls += 1
+        self.last_spec = spec
+        if spec.params is not None:
+            self.play_specs.append(spec)
         if self.calls % 2:
             return _Response(302, {"location": "https://v9.douyinvod.com/upload.mp4"})
         answer = self._answers.pop(0) if self._answers else 403
@@ -298,8 +303,10 @@ async def test_the_probe_gives_up_after_its_attempt_budget(monkeypatch: pytest.M
     )
 
     assert probed is None
-    # Two requests per attempt (play, then the CDN hop), for every ratio.
-    assert transport.calls == 2 * original.PROBE_ATTEMPTS * ratios
+    # Two requests per attempt (play, then the CDN hop), for every ratio, and
+    # both passes run: the unsigned one, then the signed fallback, because a
+    # total refusal is exactly what the fallback is for.
+    assert transport.calls == 2 * 2 * original.PROBE_ATTEMPTS * ratios
 
 
 @pytest.mark.asyncio
@@ -335,3 +342,74 @@ async def test_a_ratio_that_repeats_one_small_answer_is_not_asked_forever(
     # declines it. What must not happen is four identical questions per ratio.
     assert probed == ("https://v9.douyinvod.com/upload.mp4", 4_206_819)
     assert transport.calls < 2 * original.PROBE_ATTEMPTS * len(original.ratio_answers(MEDIA_4K))
+
+
+class _CountingSigner:
+    """Signs by adding a query, and counts how often it was asked to."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def sign(self, *args: Any, **kwargs: Any) -> Any:
+        self.calls += 1
+        return SimpleNamespace(
+            headers={"X-Signed": "1"},
+            query={"a_bogus": "stub"},
+            signed_url=lambda url: f"{url}?a_bogus=stub",
+        )
+
+
+class _SignedOnlyTransport:
+    """Refuses the play call unless it is signed, and answers the CDN after."""
+
+    def __init__(self, size: int = 50_788_292) -> None:
+        self._size = size
+        self.last_spec: Any = None
+
+    async def request(self, identity: Any, spec: Any, timeout: float | None = None) -> _Response:
+        self.last_spec = spec
+        url = spec.url or ""
+        is_play = "aweme/v1/play" in url or spec.params is not None
+        if is_play:
+            if spec.params is not None:
+                return _Response(403, {"content-type": "text/html"})
+            return _Response(302, {"location": "https://v9.douyinvod.com/upload.mp4"})
+        return _Response(
+            200,
+            {"content-type": "video/mp4", "content-range": f"bytes 0-0/{self._size}"},
+            final_url=url,
+        )
+
+
+@pytest.mark.asyncio
+async def test_the_probe_asks_without_a_signature(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The play endpoint answers a plain GET: 6 of 6 calls on 2026-12-09, no
+    cookie and no a_bogus, with `ratio=default` carrying the 57.27 MB upload.
+    Signing it added a failure mode and no benefit, so it is not signed."""
+    monkeypatch.setattr(original, "PROBE_RETRY_DELAY", 0)
+    signer = _CountingSigner()
+    transport = _Transport([(200, 50_788_292)])
+
+    probed = await original.probe_original(_pool(), transport, signer, None, "video-uri", MEDIA_4K)
+
+    assert probed == ("https://v9.douyinvod.com/upload.mp4", 50_788_292)
+    assert signer.calls == 0
+    assert transport.play_specs, "the unsigned probe should have sent the params itself"
+    assert transport.play_specs[0].params.get("video_id") == "video-uri"
+    assert not any(k in transport.play_specs[0].params for k in ("a_bogus", "X-Bogus", "msToken"))
+
+
+@pytest.mark.asyncio
+async def test_a_post_that_only_answers_when_signed_still_promotes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The unsigned path is the normal one, not the only one: a post behind a
+    gate we have not mapped still gets its upload from the signed fallback."""
+    monkeypatch.setattr(original, "PROBE_RETRY_DELAY", 0)
+    signer = _CountingSigner()
+    transport = _SignedOnlyTransport()
+
+    probed = await original.probe_original(_pool(), transport, signer, None, "video-uri", MEDIA_4K)
+
+    assert probed == ("https://v9.douyinvod.com/upload.mp4", 50_788_292)
+    assert signer.calls >= 1
