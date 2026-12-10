@@ -240,12 +240,37 @@ async def probe_original(
     if DEFAULT_RATIO not in ratios:
         ratios.append(DEFAULT_RATIO)
 
+    best = await _probe_ratios(
+        sender, transport, signers, uri, ratios, min_bytes=min_bytes, sign=False
+    )
+    if best is None:
+        # Not every post answers a plain request: region and risk gates we have
+        # not mapped still exist. The unsigned path is the normal one now, and
+        # this is the fallback that used to be the only path.
+        log.info("media.original.probe_signed_fallback", ratios=ratios)
+        best = await _probe_ratios(
+            sender, transport, signers, uri, ratios, min_bytes=min_bytes, sign=True
+        )
+    return best
+
+
+async def _probe_ratios(
+    sender: TransportIdentity,
+    transport: Any,
+    signers: Any,
+    uri: str,
+    ratios: list[str],
+    *,
+    min_bytes: int,
+    sign: bool,
+) -> tuple[str, int] | None:
+    """Ask every ratio, retrying refusals, and keep the largest answer."""
     best: tuple[str, int] | None = None
     for ratio in ratios:
         probed: tuple[str, int] | None = None
         last_size: int | None = None
         for attempt in range(PROBE_ATTEMPTS):
-            probed = await _probe_once(sender, transport, signers, uri, ratio)
+            probed = await _probe_once(sender, transport, signers, uri, ratio, sign=sign)
             if probed is not None:
                 log.debug(
                     "media.original.probe_answer",
@@ -288,32 +313,49 @@ async def _probe_once(
     signers: Any,
     uri: str,
     ratio: str,
+    *,
+    sign: bool = False,
 ) -> tuple[str, int] | None:
-    """One signed ranged request for one ratio. ``None`` for anything unusable."""
-    params = _probe_params(uri, ratio)
-    try:
-        signed = await signers.sign(
-            SigningRequestSpec.get(PLAY_URL, params),
-            StaticFingerprint.of(sender.fingerprint),
-            SigningSession(
-                cookies=sender.cookies,
-                proxy_url=sender.proxy_url,
-                identity_id=str(sender.id),
-            ),
-            platform=Platform.DOUYIN,
-        )
-    except Exception as exc:  # a signer outage is not a download failure
-        log.warning("media.original.sign_failed", ratio=ratio, error=str(exc))
-        return None
+    """One ranged request for one ratio. ``None`` for anything unusable.
 
-    headers = dict(signed.headers or {})
+    Unsigned by default, and that is a measurement rather than a shortcut:
+    on 2026-12-09 `/aweme/v1/play/` answered a plain GET with no cookie and no
+    `a_bogus` on 6 of 6 calls, and `ratio=default` carried the 57.27 MB upload
+    of a post whose ladder topped out at 3.83 MB. The same call sent through the
+    signer answered 403 often enough that downloads kept landing on the ladder,
+    which is what the retries exist for. ``sign=True`` keeps the old path as a
+    fallback for posts whose gates we have not mapped.
+    """
+    params = _probe_params(uri, ratio)
+    url = PLAY_URL
+    headers: dict[str, str] = {}
+    signed_query = False
+    if sign:
+        try:
+            signed = await signers.sign(
+                SigningRequestSpec.get(PLAY_URL, params),
+                StaticFingerprint.of(sender.fingerprint),
+                SigningSession(
+                    cookies=sender.cookies,
+                    proxy_url=sender.proxy_url,
+                    identity_id=str(sender.id),
+                ),
+                platform=Platform.DOUYIN,
+            )
+        except Exception as exc:  # a signer outage is not a download failure
+            log.warning("media.original.sign_failed", ratio=ratio, error=str(exc))
+            return None
+        headers = dict(signed.headers or {})
+        signed_query = bool(signed.query)
+        # The signed query travels byte for byte, exactly as signed.
+        url = signed.signed_url(PLAY_URL) if signed_query else PLAY_URL
+
     headers["Range"] = _RANGE
     headers.setdefault("Referer", "https://www.douyin.com/")
     spec = TransportRequestSpec(
-        # The signed query travels byte for byte, exactly as signed.
-        url=signed.signed_url(PLAY_URL) if signed.query else PLAY_URL,
+        url=url,
         method="GET",
-        params=None if signed.query else {k: str(v) for k, v in params.items()},
+        params=None if signed_query else {k: str(v) for k, v in params.items()},
         headers=headers,
         endpoint="media.original_probe",
     )
