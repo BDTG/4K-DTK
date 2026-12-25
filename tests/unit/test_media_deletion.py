@@ -300,7 +300,14 @@ class TestADeletedDownloadWhoseTaskStillRuns:
         assert row.files_removed_at is not None
         sidecar.asked.clear()
 
-        deps = SimpleNamespace(config=Config.defaults, downloader=Transfer(), fetch=None)
+        deps = SimpleNamespace(
+            config=Config.defaults,
+            downloader=Transfer(),
+            fetch=None,
+            pool=None,
+            transport=None,
+            signers=None,
+        )
         await media_download.run(
             cast(OperationDeps, deps), cast(Any, session), {"download_id": str(row.id)}
         )
