@@ -301,6 +301,35 @@ def test_a_cursor_round_trips_an_undated_post() -> None:
     assert decoded == (None, "tiktok", "8")
 
 
+def test_an_author_cursor_round_trips() -> None:
+    cursor = archive._author_cursor_encode(NOW, "douyin", "MS4wLjABAAAAauthor")
+    assert archive._author_cursor_decode(cursor) == (NOW, "douyin", "MS4wLjABAAAAauthor")
+
+
+def test_an_author_cursor_marks_an_author_without_a_publish_date() -> None:
+    """An author whose posts are all undated sorts last; the cursor says so."""
+    cursor = archive._author_cursor_encode(None, "douyin", "u")
+    assert archive._author_cursor_decode(cursor) == (None, "douyin", "u")
+
+
+def test_an_author_cursor_refuses_a_row_cursor_or_junk() -> None:
+    """The two cursor vocabularies are not interchangeable."""
+    from dtk.db.models import ArchivedContent
+
+    row = ArchivedContent(
+        platform="tiktok",
+        content_id="8",
+        kind="video",
+        web_url="https://x/8",
+        author_uid="u",
+        first_seen_at=NOW,
+        last_seen_at=NOW,
+        platform_created_at=NOW,
+    )
+    assert archive._author_cursor_decode(archive._cursor_encode(row)) is None
+    assert archive._author_cursor_decode("!!!!") is None
+
+
 @pytest.mark.parametrize("bad", ["", "!!!!", "Zm9v", "not-base64-at-all-@@@"])
 def test_an_unreadable_cursor_is_refused_rather_than_restarting(bad: str) -> None:
     """Silently starting over from the top would look like an infinite feed."""

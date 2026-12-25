@@ -528,6 +528,7 @@ async def search(
     *,
     limit: int = DEFAULT_PAGE,
     cursor: str | None = None,
+    group_by: str | None = None,
 ) -> tuple[list[ArchivedContent], str | None]:
     """One page of the archive, newest post first by publish date.
 
@@ -536,10 +537,23 @@ async def search(
     happened to re-parse last. ``platform_created_at`` is that order; a post
     without a publish date sorts after every dated one.
 
+    ``group_by="author"`` keeps one author's posts together across the page
+    boundary: pages are built from whole author groups, the author who
+    published most recently first, and a group is never split between two
+    pages. The page may therefore hold more rows than ``limit`` (never fewer
+    groups than one), because giving half an author to one page and half to
+    the next is the split the caller asked to avoid. Inside a group the order
+    stays newest published first.
+
     Returns the rows and the cursor for the next page, or None when this was the
     last one. An unreadable cursor yields an empty page rather than silently
     restarting from the top.
     """
+    if group_by == "author":
+        return await _search_by_author(session, spec, limit=limit, cursor=cursor)
+    if group_by is not None:
+        raise ValueError(f"unknown group_by: {group_by}")
+
     size = max(1, min(limit, MAX_PAGE))
     statement = _apply(select(ArchivedContent), spec)
 
@@ -581,6 +595,119 @@ async def search(
     if len(rows) > size:
         return rows[:size], _cursor_encode(rows[size - 1])
     return rows, None
+
+
+def _author_cursor_encode(latest: datetime | None, platform: str, author_uid: str) -> str:
+    """Keyset cursor for author-grouped pages: the last author handed out.
+
+    The sort key is that author's newest publish time under the current
+    filter, then the author's identity. ``-`` marks an author whose posts all
+    lack a publish date and so sort after every dated one.
+    """
+    stamp = latest.astimezone(UTC).isoformat() if latest is not None else "-"
+    return base64.urlsafe_b64encode(f"g|{stamp}|{platform}|{author_uid}".encode()).decode("ascii")
+
+
+def _author_cursor_decode(cursor: str) -> tuple[datetime | None, str, str] | None:
+    try:
+        kind, stamp, platform, author_uid = (
+            base64.urlsafe_b64decode(cursor.encode("ascii")).decode("utf-8").split("|", 3)
+        )
+        if kind != "g" or not author_uid:
+            return None
+        return (None if stamp == "-" else datetime.fromisoformat(stamp)), platform, author_uid
+    except (ValueError, UnicodeDecodeError, binascii.Error):
+        return None
+
+
+async def _search_by_author(
+    session: AsyncSession,
+    spec: ArchiveFilter,
+    *,
+    limit: int,
+    cursor: str | None,
+) -> tuple[list[ArchivedContent], str | None]:
+    """One page of whole author groups, most recently published author first.
+
+    Pages are cut only between authors: authors are taken newest-publish first
+    until the page holds at least ``limit`` posts, and the author crossing that
+    mark is kept whole. A single author with more posts than ``limit`` fills a
+    page alone. The cursor names the last author placed, so the next page
+    starts at the next author, never in the middle of one.
+    """
+    size = max(1, min(limit, MAX_PAGE))
+    latest = func.max(ArchivedContent.platform_created_at)
+    stats = _apply(
+        select(
+            ArchivedContent.platform,
+            ArchivedContent.author_uid,
+            latest.label("latest"),
+            func.count().label("posts"),
+        ),
+        spec,
+    ).group_by(ArchivedContent.platform, ArchivedContent.author_uid)
+    if cursor:
+        decoded = _author_cursor_decode(cursor)
+        if decoded is None:
+            return [], None
+        at, platform, author_uid = decoded
+        # Authors of one page are ordered by newest publish time, then uid and
+        # platform descending; "after" a cursor is the strict less-than of that
+        # whole key, with undated authors after every dated one.
+        if at is None:
+            stats = stats.having(latest.is_(None)).having(
+                tuple_(ArchivedContent.author_uid, ArchivedContent.platform)
+                < tuple_(literal(author_uid), literal(platform))
+            )
+        else:
+            stats = stats.having(
+                or_(
+                    tuple_(latest, ArchivedContent.author_uid, ArchivedContent.platform)
+                    < tuple_(literal(at), literal(author_uid), literal(platform)),
+                    latest.is_(None),
+                )
+            )
+    # At most size + 1 authors are needed: every author has at least one post,
+    # so the running total reaches `size` within that many rows, and one extra
+    # row says whether another author follows.
+    stats = stats.order_by(
+        latest.desc().nullslast(),
+        ArchivedContent.author_uid.desc(),
+        ArchivedContent.platform.desc(),
+    ).limit(size + 1)
+    authors = list((await session.execute(stats)).all())
+    if not authors:
+        return [], None
+
+    chosen = []
+    total = 0
+    for author in authors:
+        chosen.append(author)
+        total += author.posts
+        if total >= size:
+            break
+    has_more = len(chosen) < len(authors)
+
+    pairs = [(author.platform, author.author_uid) for author in chosen]
+    statement = (
+        _apply(select(ArchivedContent), spec)
+        .where(tuple_(ArchivedContent.platform, ArchivedContent.author_uid).in_(pairs))
+        .order_by(
+            ArchivedContent.platform_created_at.desc().nullslast(),
+            ArchivedContent.platform.desc(),
+            ArchivedContent.content_id.desc(),
+        )
+    )
+    rows = list((await session.execute(statement)).scalars())
+    group_of = {pair: index for index, pair in enumerate(pairs)}
+    # Python's sort is stable, so rows inside one author keep their published
+    # order; placing whole author blocks is all this adds.
+    rows.sort(key=lambda row: group_of[(row.platform, row.author_uid)])
+    last = chosen[-1]
+    next_cursor = (
+        _author_cursor_encode(last.latest, last.platform, last.author_uid) if has_more else None
+    )
+    return rows, next_cursor
 
 
 async def remove(session: AsyncSession, keys: Sequence[tuple[str, str]]) -> int:

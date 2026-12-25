@@ -772,6 +772,7 @@
       "source": "Only minted, or only imported, identities.",
       "state": "Only entries in this state.",
       "step": "Bucket width in seconds.",
+      "group_by": "`author` pages whole author groups together: one author's posts all land on one page, the most recently published author first. A page is never cut inside an author, so it may hold more than `limit` posts.",
       "stored": "True for posts whose media this instance is holding right now, false for the rest. Like `collection` this describes what was kept rather than the post.",
       "tag": "Only posts carrying this tag.",
       "task_id": "The task id returned when the work was submitted.",

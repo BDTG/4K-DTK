@@ -333,9 +333,14 @@ function refOf(key: string): { platform: string; content_id: string } {
   return { platform: key.slice(0, cut), content_id: key.slice(cut + 1) }
 }
 
-function queryOf(filters: Filters, cursor: string | null): Record<string, string> {
+function queryOf(
+  filters: Filters,
+  cursor: string | null,
+  groupedByAuthor = false,
+): Record<string, string> {
   const params: Record<string, string> = {}
   for (const [key, value] of Object.entries(filters)) if (value) params[key] = value
+  if (groupedByAuthor) params['group_by'] = 'author'
   if (cursor) params['cursor'] = cursor
   return params
 }
@@ -364,22 +369,28 @@ export default function Library() {
     setDraftQ(applied.q)
   }
   const draft: Filters = { ...applied, q: draftQ }
-  // Every cursor walked so far, so Back is a step in the list rather than a
-  // second request the server cannot answer - keyset paging is forward-only.
-  // Kept with the filters it was walked under, so new ones start at page one.
-  const filterKey = JSON.stringify(applied)
-  const [walk, setWalk] = useState<{ key: string; trail: Array<string | null>; page: number }>(
-    { key: filterKey, trail: [null], page: 0 },
-  )
-  const trail = walk.key === filterKey ? walk.trail : [null]
-  const page = walk.key === filterKey ? walk.page : 0
-  const opened = openedFrom(params)
   // Default is the same wall the table shows, newest post first. The Library
   // answers "what has been published lately", so publish time is the order a
   // person reads, and posts of one author belong together so a single author's
   // run is one stripe rather than scattered between everyone else's.
   const [view, setView] = useState<ViewMode>('grid')
   const [groupBy, setGroupBy] = useState<GroupBy>('author')
+  // The grid grouping by author asks the server to page whole authors: one
+  // author's posts live on one page and the next page starts at the next
+  // author. The table is a flat list, and the other group modes group the
+  // rows it has, so they keep the plain newest-first paging.
+  const groupedByAuthor = view === 'grid' && groupBy === 'author'
+  // Every cursor walked so far, so Back is a step in the list rather than a
+  // second request the server cannot answer - keyset paging is forward-only.
+  // Kept with the filters and paging mode it was walked under, so new ones
+  // start at page one.
+  const filterKey = JSON.stringify([applied, groupedByAuthor])
+  const [walk, setWalk] = useState<{ key: string; trail: Array<string | null>; page: number }>(
+    { key: filterKey, trail: [null], page: 0 },
+  )
+  const trail = walk.key === filterKey ? walk.trail : [null]
+  const page = walk.key === filterKey ? walk.page : 0
+  const opened = openedFrom(params)
   // Selection is by key rather than by row, so it survives a poll replacing the
   // objects underneath it. It is deliberately NOT cleared when the page turns:
   // "select some here, some there, then act" is the whole point of it.
@@ -401,9 +412,9 @@ export default function Library() {
   })
 
   const list = useApiQuery<ArchivePage>({
-    key: ['archive', 'list', applied, cursor],
+    key: ['archive', 'list', applied, cursor, groupedByAuthor],
     path: paths.archive.list,
-    params: queryOf(applied, cursor),
+    params: queryOf(applied, cursor, groupedByAuthor),
   })
 
   /** Apply a whole set of filters. The open post closes: it may not be in the result. */

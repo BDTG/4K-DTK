@@ -187,11 +187,17 @@ async def list_archive(
     q: str | None = SEARCH_QUERY,
     collection: uuid.UUID | None = COLLECTION_QUERY,
     stored: bool | None = STORED_QUERY,
+    group_by: str | None = Query(
+        default=None,
+        pattern="^author$",
+        description="`author` pages whole author groups together, the author who published"
+        " most recently first; a page is never cut inside an author.",
+    ),
     cursor: str | None = CURSOR_QUERY,
     limit: int | None = LIMIT_QUERY,
     principal: Principal = Depends(enforce_rate_limit),
 ) -> Any:
-    """One page of what this instance has collected, newest sighting first.
+    """One page of what this instance has collected, newest published post first.
 
     Answers from local storage: no identity is spent, nothing is fetched, and a
     post that has since been deleted is still here with `availability` saying so.
@@ -205,11 +211,16 @@ async def list_archive(
     - `stored` - true for the posts whose media is on this instance's disk right
       now. An evicted download does not count: the record is kept on purpose,
       and the bytes are not there to play.
+    - `group_by` - `author` keeps one author's posts on one page: pages hold
+      whole author groups, the most recently published author first, and the
+      page size may grow past `limit` rather than split an author. Inside a
+      group posts stay newest published first.
     - `q` - substring of the title or description. Matched as a substring rather
       than by word, so it behaves the same in Chinese as in English.
     - `cursor` - the cursor from the previous page. Omit it for the first page;
       a response with no cursor was the last page.
-    - `limit` - rows per page.
+    - `limit` - rows per page (a floor when `group_by=author`: the page takes
+      whole authors until it holds at least this many posts).
 
     **Returns**
 
@@ -229,7 +240,11 @@ async def list_archive(
         stored=stored,
     )
     rows, next_cursor = await archive.search(
-        request.state.db, spec, limit=limit or archive.DEFAULT_PAGE, cursor=cursor
+        request.state.db,
+        spec,
+        limit=limit or archive.DEFAULT_PAGE,
+        cursor=cursor,
+        group_by=group_by,
     )
     return ok(
         request,
