@@ -322,6 +322,11 @@ function keyOf(row: { platform: string; content_id: string }): string {
   return `${row.platform}:${row.content_id}`
 }
 
+/** When the post was published, or the bottom of a newest-first list. */
+function publishedAt(row: { created_at: string | null }): number {
+  return row.created_at ? Date.parse(row.created_at) : Number.NEGATIVE_INFINITY
+}
+
 /** Back to the pair the API takes. */
 function refOf(key: string): { platform: string; content_id: string } {
   const cut = key.indexOf(':')
@@ -369,12 +374,12 @@ export default function Library() {
   const trail = walk.key === filterKey ? walk.trail : [null]
   const page = walk.key === filterKey ? walk.page : 0
   const opened = openedFrom(params)
-  // Covers by default: an archive of posts looks like a wall of posts, and the
-  // material for it - title, cover, author, duration - is already on the row.
-  // The table stays for the questions a grid cannot answer, like sorting by
-  // duration or scanning availability down a column.
+  // Default is the same wall the table shows, newest post first. The Library
+  // answers "what has been published lately", so publish time is the order a
+  // person reads, and posts of one author belong together so a single author's
+  // run is one stripe rather than scattered between everyone else's.
   const [view, setView] = useState<ViewMode>('grid')
-  const [groupBy, setGroupBy] = useState<GroupBy>('none')
+  const [groupBy, setGroupBy] = useState<GroupBy>('author')
   // Selection is by key rather than by row, so it survives a poll replacing the
   // objects underneath it. It is deliberately NOT cleared when the page turns:
   // "select some here, some there, then act" is the whole point of it.
@@ -710,9 +715,16 @@ export default function Library() {
    * this morning belongs in this morning.
    */
   const groups = useMemo(() => {
-    if (groupBy === 'none') return [{ key: 'all', label: null, rows: items }]
+    // Publish time is the default order; a "saved" group keeps reading the
+    // moment the files landed, so by default newest published post first.
+    const at =
+      groupBy === 'saved'
+        ? (row: ArchivedRow): number => Date.parse(row.stored?.saved_at ?? row.last_seen_at)
+        : publishedAt
+    const ordered = [...items].sort((a, b) => at(b) - at(a))
+    if (groupBy === 'none') return [{ key: 'all', label: null, rows: ordered }]
     const buckets = new Map<string, { label: string; rows: ArchivedRow[] }>()
-    for (const row of items) {
+    for (const row of ordered) {
       // When the files landed, not `last_seen_at`: that moves every time the
       // post is parsed or re-checked, so a recheck carried a month-old save
       // into today's group. An older server sends no `saved_at`, and the old
@@ -728,6 +740,8 @@ export default function Library() {
       if (bucket) bucket.rows.push(row)
       else buckets.set(key, { label, rows: [row] })
     }
+    // Bucket insertion order is the order of each author's newest post, so
+    // the author who published last is the first group on the page.
     return [...buckets.entries()].map(([key, value]) => ({ key, ...value }))
   }, [items, groupBy, t])
 
@@ -1154,6 +1168,7 @@ export default function Library() {
           }}
           onRowClick={openPost}
           storageKey="library"
+          defaultSort={{ columnId: 'created', direction: 'desc' }}
           emptyTitle={
             activeFilters > 0 ? t('library.empty.filteredTitle') : t('library.empty.title')
           }

@@ -389,19 +389,29 @@ def _cursor_encode(row: ArchivedContent) -> str:
     Never OFFSET. The archive is written to while a client walks it, so an
     offset silently skips and repeats rows - the failure mode where a caller
     believes they have everything and does not.
+
+    The sort key is the post's own publish time (``platform_created_at``),
+    newest first, exactly what the Library orders by. A post whose publish
+    date the platform never gave carries ``-`` and sorts after every dated
+    row, so the marker survives the round trip as a missing timestamp rather
+    than as a year-1 date.
     """
-    stamp = row.last_seen_at.astimezone(UTC).isoformat()
+    stamp = (
+        row.platform_created_at.astimezone(UTC).isoformat()
+        if row.platform_created_at is not None
+        else "-"
+    )
     return base64.urlsafe_b64encode(f"{stamp}|{row.platform}|{row.content_id}".encode()).decode(
         "ascii"
     )
 
 
-def _cursor_decode(cursor: str) -> tuple[datetime, str, str] | None:
+def _cursor_decode(cursor: str) -> tuple[datetime | None, str, str] | None:
     try:
         stamp, platform, content_id = (
             base64.urlsafe_b64decode(cursor.encode("ascii")).decode("utf-8").split("|", 2)
         )
-        return datetime.fromisoformat(stamp), platform, content_id
+        return None if stamp == "-" else datetime.fromisoformat(stamp), platform, content_id
     except (ValueError, UnicodeDecodeError, binascii.Error):
         # A cursor the caller invented or truncated. Refusing beats starting
         # over from the top, which would look like an infinite feed.
@@ -519,7 +529,12 @@ async def search(
     limit: int = DEFAULT_PAGE,
     cursor: str | None = None,
 ) -> tuple[list[ArchivedContent], str | None]:
-    """One page of the archive, newest sighting first.
+    """One page of the archive, newest post first by publish date.
+
+    The Library reads this list and a person reads the Library: what they
+    want at the top is what was published last, not what this instance
+    happened to re-parse last. ``platform_created_at`` is that order; a post
+    without a publish date sorts after every dated one.
 
     Returns the rows and the cursor for the next page, or None when this was the
     last one. An unreadable cursor yields an empty page rather than silently
@@ -535,16 +550,29 @@ async def search(
         stamp, platform, content_id = decoded
         # Strict "less than" on the whole sort key, so a page boundary that
         # falls inside a group of rows sharing a timestamp neither repeats nor
-        # skips one.
-        statement = statement.where(
-            tuple_(
-                ArchivedContent.last_seen_at, ArchivedContent.platform, ArchivedContent.content_id
+        # skips one. Undated rows sit after every dated one; a boundary among
+        # them is compared on the tie-breakers alone.
+        if stamp is None:
+            statement = statement.where(
+                ArchivedContent.platform_created_at.is_(None),
+                tuple_(ArchivedContent.platform, ArchivedContent.content_id)
+                < tuple_(literal(platform), literal(content_id)),
             )
-            < tuple_(literal(stamp), literal(platform), literal(content_id))
-        )
+        else:
+            statement = statement.where(
+                or_(
+                    tuple_(
+                        ArchivedContent.platform_created_at,
+                        ArchivedContent.platform,
+                        ArchivedContent.content_id,
+                    )
+                    < tuple_(literal(stamp), literal(platform), literal(content_id)),
+                    ArchivedContent.platform_created_at.is_(None),
+                )
+            )
 
     statement = statement.order_by(
-        ArchivedContent.last_seen_at.desc(),
+        ArchivedContent.platform_created_at.desc().nullslast(),
         ArchivedContent.platform.desc(),
         ArchivedContent.content_id.desc(),
     ).limit(size + 1)

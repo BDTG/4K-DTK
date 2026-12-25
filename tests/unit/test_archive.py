@@ -272,6 +272,7 @@ def test_a_cursor_round_trips() -> None:
         author_uid="u",
         first_seen_at=NOW,
         last_seen_at=NOW,
+        platform_created_at=NOW,
     )
     cursor = archive._cursor_encode(row)
     decoded = archive._cursor_decode(cursor)
@@ -280,6 +281,24 @@ def test_a_cursor_round_trips() -> None:
     stamp, platform, content_id = decoded
     assert (platform, content_id) == ("tiktok", "7")
     assert stamp == NOW
+
+
+def test_a_cursor_round_trips_an_undated_post() -> None:
+    """The publish date can be unknown; the cursor must say so, not invent one."""
+    from dtk.db.models import ArchivedContent
+
+    row = ArchivedContent(
+        platform="tiktok",
+        content_id="8",
+        kind="video",
+        web_url="https://x/8",
+        author_uid="u",
+        first_seen_at=NOW,
+        last_seen_at=NOW,
+    )
+    decoded = archive._cursor_decode(archive._cursor_encode(row))
+
+    assert decoded == (None, "tiktok", "8")
 
 
 @pytest.mark.parametrize("bad", ["", "!!!!", "Zm9v", "not-base64-at-all-@@@"])
