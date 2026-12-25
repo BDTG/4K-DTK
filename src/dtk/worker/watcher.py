@@ -34,12 +34,15 @@ from dataclasses import dataclass, field
 from time import monotonic
 from typing import Any
 
+from sqlalchemy import select
+
 from dtk.core.db import session_scope
 from dtk.core.logging import get_logger
-from dtk.core.types import TaskState
+from dtk.core.types import Platform, TaskState
+from dtk.db.models import ArchivedContent, MediaDownload
 from dtk.db.models import Task as TaskRow
 from dtk.ops import capacity
-from dtk.services import tasks, watchlist
+from dtk.services import download_requests, downloads, tasks, watchlist
 
 log = get_logger(__name__)
 
@@ -58,6 +61,17 @@ class WatcherConfig:
     availability_every_seconds: float = 6 * 3600
 
 
+#: Most posts a watched author's catch-up download may queue in one
+#: reconciliation. A run that archived nothing new queues nothing; this bounds
+#: the backfill case where an entry was added after the author had a history.
+MISSING_DOWNLOAD_BATCH: int = 20
+
+#: Ceiling on one reconciliation's catch-up across passes. Without it, watching
+#: an author with a hundred archived posts would submit the whole hundred on the
+#: first tick, in front of whoever is waiting on the API.
+MAX_DOWNLOADS_PER_RECONCILE: int = 100
+
+
 @dataclass(slots=True)
 class WatcherReport:
     due: int = 0
@@ -66,6 +80,7 @@ class WatcherReport:
     availability_queued: bool = False
     skipped_capacity: bool = False
     disabled: bool = False
+    downloads_started: int = 0
     errors: list[str] = field(default_factory=list)
     submitted_ids: list[str] = field(default_factory=list)
 
@@ -79,10 +94,15 @@ class Watcher:
         config: Callable[[], Any] | Any,
         options: WatcherConfig | None = None,
         session_factory: SessionFactory = session_scope,
+        downloader_configured: bool = False,
     ) -> None:
         self._config: Callable[[], Any] = config if callable(config) else (lambda: config)
         self._options = options or WatcherConfig()
         self._session_factory = session_factory
+        #: Whether this deployment runs the media sidecar at all. The
+        #: watchlist's media download is refused by the API layer when it is
+        #: off, so the flag travels with the watcher instead of being guessed.
+        self._downloader_configured = downloader_configured
         #: Monotonic stamp of the last availability sweep queued by this
         #: process. In memory rather than in the database because a missed
         #: sweep costs nothing - the posts stay due - and a restart re-checking
@@ -205,7 +225,17 @@ class Watcher:
         rather than a failure. The row surviving without its payload means the
         task finished long enough ago for retention to reach it, and inventing
         a failure from that would back off an entry that is working.
+
+        With ``watchlist.download_media`` on, a successful author run also
+        queues a download for every post of that author which is not on disk
+        yet: the watchlist exists so a post someone later deletes is still
+        here, and metadata alone does not survive that.
         """
+        config = self._config()
+        want_downloads = (
+            bool(config.get("watchlist.download_media")) and self._downloader_configured
+        )
+        finished_authors: list[tuple[str, str]] = []
         async with self._session_factory() as session:
             entries = await watchlist.unreconciled(session)
             for entry in entries:
@@ -230,6 +260,104 @@ class Watcher:
                     error=error,
                 )
                 report.reconciled += 1
+                if error is None and want_downloads and entry.kind == "author":
+                    finished_authors.append((entry.platform, entry.target_id))
+
+        for platform, author_id in finished_authors:
+            await self._start_missing_downloads(report, config, platform, author_id)
+
+    async def _start_missing_downloads(
+        self, report: WatcherReport, config: Any, platform: str, author_id: str
+    ) -> list[str]:
+        """Queue one media download per known post of this author not on disk.
+
+        Goes through :mod:`dtk.services.download_requests` so the watchlist
+        spends the same checks the API does: the capacity guard, the one-live
+        download index, and the per-file ceiling. A post whose media cannot be
+        planned (nothing fetchable) is skipped with a log line, not an error
+        that backs the watch entry off.
+        """
+        missing = await self._missing_media(platform, author_id)
+        started: list[str] = []
+        while missing and len(started) < MAX_DOWNLOADS_PER_RECONCILE:
+            progressed = 0
+            for content_id in missing:
+                if len(started) >= MAX_DOWNLOADS_PER_RECONCILE:
+                    break
+                async with self._session_factory() as session:
+                    try:
+                        result = await download_requests.start(
+                            session,
+                            config=config,
+                            downloader_configured=self._downloader_configured,
+                            url=None,
+                            platform=Platform(platform),
+                            content_id=content_id,
+                            skip_existing=True,
+                        )
+                    except Exception as exc:  # one refused post must not stop the rest
+                        reason = f"{type(exc).__name__}: {exc}"[:200]
+                        log.warning(
+                            "worker.watchlist.download_skipped",
+                            platform=platform,
+                            author_id=author_id,
+                            content_id=content_id,
+                            error=reason,
+                        )
+                        report.errors.append(reason)
+                        continue
+                report.downloads_started += 1
+                started.append(content_id)
+                progressed += 1
+                log.info(
+                    "worker.watchlist.download_started",
+                    platform=platform,
+                    author_id=author_id,
+                    content_id=content_id,
+                    download_id=str(result.download_id),
+                    reused=result.reused,
+                )
+            if progressed == 0 or len(missing) < MISSING_DOWNLOAD_BATCH:
+                break
+            missing = await self._missing_media(platform, author_id)
+        return started
+
+    async def _missing_media(self, platform: str, author_id: str) -> list[str]:
+        """Posts of this author with no live and no stored download yet."""
+        stored = (
+            select(MediaDownload.id)
+            .where(
+                MediaDownload.platform == ArchivedContent.platform,
+                MediaDownload.content_id == ArchivedContent.content_id,
+                MediaDownload.state == "done",
+                MediaDownload.files_removed_at.is_(None),
+            )
+            .exists()
+        )
+        live = (
+            select(MediaDownload.id)
+            .where(
+                MediaDownload.platform == ArchivedContent.platform,
+                MediaDownload.content_id == ArchivedContent.content_id,
+                MediaDownload.state.in_(tuple(downloads.LIVE_STATES)),
+            )
+            .exists()
+        )
+        statement = (
+            select(ArchivedContent.content_id)
+            .where(
+                ArchivedContent.platform == platform,
+                ArchivedContent.author_uid == author_id,
+                ArchivedContent.kind.in_(("video", "image_album")),
+                ~stored,
+                ~live,
+            )
+            .order_by(ArchivedContent.first_seen_at.desc())
+            .limit(MISSING_DOWNLOAD_BATCH)
+        )
+        async with self._session_factory() as session:
+            rows = (await session.execute(statement)).scalars().all()
+        return list(rows)
 
 
 __all__ = ["Watcher", "WatcherConfig", "WatcherReport"]

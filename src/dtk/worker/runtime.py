@@ -325,7 +325,11 @@ async def build_runtime(
     # Scheduled collection. A loop rather than part of maintenance: it runs on
     # its own cadence, it is the one background job that submits work to the
     # queue, and an operator turning it off should not also turn off retention.
-    watcher = Watcher(config=config_source, options=watcher_options)
+    watcher = Watcher(
+        config=config_source,
+        options=watcher_options,
+        downloader_configured=downloader is not None,
+    )
 
     loops = [
         PeriodicLoop("pool_filler", filler_options.interval_seconds, filler.tick),

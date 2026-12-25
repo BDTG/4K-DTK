@@ -618,6 +618,15 @@ RUNTIME_SETTINGS: dict[str, SettingSpec] = {
             "on the next tick, so a large watchlist is spread over minutes "
             "rather than landing in front of whoever is using the API.",
         ),
+        SettingSpec(
+            "watchlist.download_media",
+            False,
+            Scope.RUNTIME,
+            bool,
+            "After a watched author is collected, download the media of every "
+            "post of theirs that is not on disk yet. Turned off, the watchlist "
+            "only records metadata and snapshots.",
+        ),
         # --- media downloads ---------------------------------------------------
         # The one part of this system that writes large files to a disk on its
         # own initiative, so both of its limits are settings rather than
