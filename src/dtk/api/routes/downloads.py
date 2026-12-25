@@ -32,7 +32,7 @@ from typing import Any, Final
 from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import FileResponse
 
-from dtk.api.deps import Principal, enforce_rate_limit
+from dtk.api.deps import Principal, enforce_media_rate_limit, enforce_rate_limit
 from dtk.api.routes import transcriptions as transcription_routes
 from dtk.api.routes.openapi import ACCEPTED_RESPONSES, I18N_KEY
 from dtk.api.routes.schemas import DedupeRequest, DownloadRequest, PinRequest, RetryRequest
@@ -580,7 +580,7 @@ async def get_file(
     request: Request,
     download_id: uuid.UUID = DOWNLOAD_ID,
     name: str = Path(description="The file's name, exactly as the download record lists it."),
-    principal: Principal = Depends(enforce_rate_limit),
+    principal: Principal = Depends(enforce_media_rate_limit),
 ) -> Any:
     """Serve one file this instance has already stored, to a browser.
 
@@ -592,6 +592,10 @@ async def get_file(
     Nothing is fetched: if the files were evicted to stay under the media
     ceiling the record survives without them, and this answers 404 rather than
     going back to the platform. Ask for the download again to restore it.
+
+    Counted against the wider media bucket rather than the API's own: one
+    Library page asks for one cover per card, and that legitimate wall must
+    not answer 429 halfway down.
 
     **Parameters**
 

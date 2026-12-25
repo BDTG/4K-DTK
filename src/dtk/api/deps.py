@@ -272,17 +272,10 @@ def _anonymous_if_opened(request: Request) -> Principal | None:
     return cast("Principal", public_endpoints.anonymous())
 
 
-async def enforce_rate_limit(
-    request: Request, principal: Principal = Depends(current_principal)
+async def _consume_rate_limit(
+    request: Request, principal: Principal, limit: int, *, bucket: str = "api"
 ) -> Principal:
-    """Fixed-window abuse protection.
-
-    Not metering and not billing: the only purpose is stopping one runaway
-    script from draining the identity pool.
-    """
-    limit = principal.rate_limit_per_min or request.app.state.config.get(
-        "api.default_rate_limit_per_min"
-    )
+    """Count one request against ``principal``'s fixed window for a bucket."""
     subject = principal.subject
     if principal.api_key_id is None and principal.user_id == public_endpoints.ANONYMOUS_USER_ID:
         # Every anonymous caller shares one user id, so metering by subject
@@ -304,6 +297,8 @@ async def enforce_rate_limit(
     now = int(datetime.now(UTC).timestamp())
     window = now // 60
     key = RATE_KEY.format(subject=subject, window=window)
+    if bucket != "api":
+        key = f"{key}:{bucket}"
 
     redis = get_redis()
     used = await redis.incr(key)
@@ -320,6 +315,46 @@ async def enforce_rate_limit(
             details={"limit": limit},
         )
     return principal
+
+
+async def enforce_rate_limit(
+    request: Request, principal: Principal = Depends(current_principal)
+) -> Principal:
+    """Fixed-window abuse protection.
+
+    Not metering and not billing: the only purpose is stopping one runaway
+    script from draining the identity pool.
+    """
+    limit = principal.rate_limit_per_min or request.app.state.config.get(
+        "api.default_rate_limit_per_min"
+    )
+    return await _consume_rate_limit(request, principal, limit)
+
+
+#: Stored-file reads are the one endpoint a Library page calls once per card
+#: (a cover each), so one screen is a legitimate burst far past the API's
+#: own budget. Their bucket is wider by this factor; it is still a bucket, so
+#: a loop reading bytes still stops.
+MEDIA_RATE_MULTIPLIER = 20
+
+
+async def enforce_media_rate_limit(
+    request: Request, principal: Principal = Depends(current_principal)
+) -> Principal:
+    """Wider fixed window for serving stored media bytes to the browser.
+
+    Bytes come off the local disk and spend no identity, and a wall of covers
+    is one page nobody wrote a script to fetch. Charging every cover to the
+    API's 120-a-minute budget starved a Library page (covers answered 429 and
+    stayed blank); this bucket holds ``MEDIA_RATE_MULTIPLIER`` times as many
+    requests per minute under its own key, leaving the API budget untouched.
+    """
+    base = principal.rate_limit_per_min or request.app.state.config.get(
+        "api.default_rate_limit_per_min"
+    )
+    return await _consume_rate_limit(
+        request, principal, (base or 0) * MEDIA_RATE_MULTIPLIER, bucket="media"
+    )
 
 
 def require_scopes(*scopes: Scope):
@@ -343,12 +378,14 @@ def require_role(*roles: UserRole):
 
 
 __all__ = [
+    "MEDIA_RATE_MULTIPLIER",
     "RATE_KEY",
     "SESSION_COOKIE",
     "SESSION_KEY",
     "Principal",
     "current_principal",
     "demo_mode_on",
+    "enforce_media_rate_limit",
     "enforce_rate_limit",
     "require_role",
     "require_scopes",

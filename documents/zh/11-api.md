@@ -445,7 +445,7 @@ curl -sS "$DTK_BASE_URL/api/v1/parse?lang=zh" -X POST \
 | `X-RateLimit-Remaining` | 还剩多少 |
 | `X-RateLimit-Reset` | 窗口翻页的 Unix 时间戳（秒） |
 
-限额取 key 创建时设定的 `rate_limit`（1 到 100000 之间），否则取 `api.default_rate_limit_per_min`（默认 **120**）。如果这个实例默认值本身被设成 0 或更小，那么所有没有单独限额的调用方都不再计数，这三个头也不会出现。超限返回 `429`，code 为 `RATE_LIMITED`，带 `details.limit`、`error.retry_after` 和 `Retry-After` 头。
+限额取 key 创建时设定的 `rate_limit`（1 到 100000 之间），否则取 `api.default_rate_limit_per_min`（默认 **120**）。如果这个实例默认值本身被设成 0 或更小，那么所有没有单独限额的调用方都不再计数，这三个头也不会出现。超限返回 `429`，code 为 `RATE_LIMITED`，带 `details.limit`、`error.retry_after` 和 `Retry-After` 头。有一个例外：读取已存文件（`GET /api/v1/downloads/{download_id}/files/{name}`）单独计在限额二十倍的媒体桶里，因为一页 Library 会为每张卡片取一张封面；它不占用上面的 API 配额。
 
 桶的键：带 key 时按 API key，控制台会话按用户，已开放接口上的匿名调用按客户端地址。最后这一种在你依赖它之前有个必须知道的注意事项：在 Docker 发布端口的用户态代理后面，所有请求看起来都来自网桥网关，所以除非运营方用 `DTK_FORWARDED_ALLOW_IPS` 声明了反向代理，匿名桶会退化成整个互联网共用一个桶。对一个防滥用计数器来说，往更严的方向退化是对的，但这意味着一个忙碌的匿名调用方可能把别人挡在门外。参见[安全](./15-security.md)。
 
