@@ -2483,7 +2483,49 @@
       "body": "将从本实例删除 {count} 个作品，以及为它们保存的所有媒体文件。平台上的原作品不受影响。此操作不可撤销，也没有回收站。它们的下载记录也会一起删除，所以不计入下载页的「已清理」；只想删除文件、保留记录，请在下载页删除。",
       "action": "删除"
     },
-    "exportVideo": "导出视频文件"
+    "exportVideo": "导出视频文件",
+    "tabs": {
+      "label": "资料库视图",
+      "authors": "作者",
+      "posts": "作品"
+    },
+    "authors": {
+      "description": "本实例已采集的作者，每位只显示头像和名字。点开作者可查看其主页和作品。",
+      "searchPlaceholder": "按名字或账号搜索作者",
+      "search": "搜索作者",
+      "searchAction": "搜索",
+      "verified": "已认证账号",
+      "emptyTitle": "还没有作者",
+      "emptyDescription": "归档到该作者的作品后，这里就会出现。",
+      "emptySearchTitle": "没有匹配的作者",
+      "emptySearchDescription": "没有已归档作者的名字或账号包含该内容。",
+      "moreHint": "仅显示前 200 位作者，可用搜索缩小范围。"
+    },
+    "profile": {
+      "back": "返回作者",
+      "notFoundTitle": "归档中没有该作者",
+      "notFoundDescription": "没有归档到该作者的任何作品，无法显示主页。",
+      "tabsLabel": "作者内容",
+      "tab": {
+        "posts": "作品",
+        "stories": "日常"
+      },
+      "stats": {
+        "posts": "作品",
+        "stories": "日常",
+        "followers": "粉丝",
+        "likes": "获赞"
+      },
+      "openOn": "在 {platform} 查看",
+      "storyBadge": "日常",
+      "albumBadge": "图文",
+      "loadMore": "加载更多作品",
+      "loadMoreError": "下一页加载失败，请重试。",
+      "emptyTitle": "这里还没有作品",
+      "emptyDescription": "该作者除日常外没有归档到作品。",
+      "storiesEmptyTitle": "没有保存日常",
+      "storiesEmptyDescription": "在可见期间没有抓取到该作者的日常。"
+    }
   },
   "watchlist": {
     "title": "关注列表",

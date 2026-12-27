@@ -73,6 +73,8 @@ export const paths = {
   },
   archive: {
     list: `${API_V1}/archive`,
+    /** Authors this instance holds posts for, with avatar and profile text. */
+    authors: `${API_V1}/archive/authors`,
     stats: `${API_V1}/archive/stats`,
     /** GET exports what a filter matches; POST, the posts named in the body. */
     export: `${API_V1}/archive/export`,

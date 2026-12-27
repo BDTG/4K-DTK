@@ -89,6 +89,13 @@ STORED_QUERY = Query(
         "nothing left to play."
     ),
 )
+STORY_QUERY = Query(
+    default=None,
+    description=(
+        "True for Douyin 24-hour stories (the app-only items), false for every "
+        "other post. NULL is not a story."
+    ),
+)
 COLLECTION_QUERY = Query(
     default=None,
     description=(
@@ -110,6 +117,7 @@ def _filter(
     seen_before: datetime | None = None,
     collection_id: uuid.UUID | None = None,
     stored: bool | None = None,
+    story: bool | None = None,
 ) -> archive.ArchiveFilter:
     return archive.ArchiveFilter(
         platform=platform,
@@ -123,6 +131,7 @@ def _filter(
         seen_before=seen_before,
         collection_id=collection_id,
         stored=stored,
+        story=story,
     )
 
 
@@ -190,6 +199,7 @@ async def list_archive(
     q: str | None = SEARCH_QUERY,
     collection: uuid.UUID | None = COLLECTION_QUERY,
     stored: bool | None = STORED_QUERY,
+    story: bool | None = STORY_QUERY,
     group_by: str | None = Query(
         default=None,
         pattern="^author$",
@@ -214,6 +224,8 @@ async def list_archive(
     - `stored` - true for the posts whose media is on this instance's disk right
       now. An evicted download does not count: the record is kept on purpose,
       and the bytes are not there to play.
+    - `story` - true for Douyin 24-hour stories (app-only items), false for
+      every other post.
     - `group_by` - `author` keeps one author's posts on one page: pages hold
       whole author groups, the most recently published author first, and the
       page size may grow past `limit` rather than split an author. Inside a
@@ -241,6 +253,7 @@ async def list_archive(
         q,
         collection_id=collection,
         stored=stored,
+        story=story,
     )
     rows, next_cursor = await archive.search(
         request.state.db,
@@ -323,6 +336,43 @@ async def archive_stats(
     """
     principal.require(Scope.ARCHIVE_READ)
     return ok(request, await archive.stats(request.state.db))
+
+
+@router.get(
+    "/authors",
+    summary="Archived authors",
+    openapi_extra={I18N_KEY: "archive_authors"},
+)
+async def list_archive_authors(
+    request: Request,
+    platform: Platform | None = PLATFORM_QUERY,
+    author_uid: str | None = AUTHOR_QUERY,
+    q: str | None = SEARCH_QUERY,
+    cursor: str | None = CURSOR_QUERY,
+    limit: int | None = LIMIT_QUERY,
+    principal: Principal = Depends(enforce_rate_limit),
+) -> Any:
+    """One page of authors this instance holds posts for, newest author first.
+
+    The Library's landing view: each row carries the avatar and profile text
+    the platform showed, plus how many posts and stories were archived and
+    when the newest of them was published. Narrow by ``platform``, one
+    ``author_uid`` (the author page's own lookup) or a substring ``q`` of the
+    nickname or handle; ``cursor`` pages the same keyset order.
+    """
+    principal.require(Scope.ARCHIVE_READ)
+    items, next_cursor = await archive.authors(
+        request.state.db,
+        platform=platform,
+        author_uid=author_uid,
+        query=q,
+        limit=limit or archive.DEFAULT_PAGE,
+        cursor=cursor,
+    )
+    return ok(
+        request,
+        {"items": items, "cursor": next_cursor, "has_more": bool(next_cursor)},
+    )
 
 
 @router.get(

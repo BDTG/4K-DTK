@@ -1,0 +1,452 @@
+/*
+ * The Library's author directory and an author's profile page.
+ *
+ * The directory is deliberately only faces and names: the wall of posts moved
+ * inside each author, the way the platforms draw their own profile. The
+ * profile header follows the same grammar - face, name, handle, counts, bio -
+ * and the grid under it is the platform's own 3:4 portrait cover.
+ */
+
+.tabs {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--bg-raised);
+}
+
+.tab {
+  padding: 6px 16px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  text-decoration: none;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tabActive,
+.tabActive:hover {
+  color: var(--text);
+  background: var(--bg-base);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+}
+
+.tab:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* Directory                                                                   */
+
+.searchRow {
+  display: flex;
+  gap: var(--space-2);
+  max-width: 460px;
+}
+
+.searchRow > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.directory {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: var(--space-4) var(--space-3);
+}
+
+.authorTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  color: inherit;
+  text-decoration: none;
+  transition:
+    background 0.16s ease,
+    transform 0.16s ease;
+}
+
+.authorTile:hover {
+  background: var(--bg-raised);
+  transform: translateY(-2px);
+}
+
+.authorTile:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.ring {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--border-subtle);
+}
+
+/* A story in the archive lights the ring the way the apps light a face with an
+   unseen story; there is no text badge and no count on the tile. */
+.ringStory {
+  background: conic-gradient(from 210deg, #f9ce34, #ee2a7b, #6228d7, #f9ce34);
+}
+
+.avatar {
+  display: block;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--bg-raised);
+  border: 2px solid var(--bg-base);
+}
+
+.avatarLarge {
+  width: 124px;
+  height: 124px;
+  border: 1px solid var(--border-subtle);
+  flex: none;
+}
+
+.fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 30px;
+  color: var(--text-secondary);
+  background: var(--bg-raised);
+  user-select: none;
+}
+
+.fallbackLarge {
+  font-size: 40px;
+}
+
+.verified {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-base);
+  background: var(--bg-base);
+}
+
+.badgeCircle {
+  fill: var(--accent);
+}
+
+.badgeCheck {
+  fill: none;
+  stroke: var(--bg-base);
+}
+
+.authorName {
+  max-width: 100%;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-sm);
+  color: var(--text);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moreHint {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* Profile                                                                    */
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.backLink:hover {
+  color: var(--text);
+}
+
+.backLink:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.profileHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+  padding: var(--space-6);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+
+.profileMain {
+  display: flex;
+  flex: 1 1 300px;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.nameRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.profileName {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  line-height: 1.25;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.verifiedInline {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.handle {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.stat strong {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+.bio {
+  margin: 0;
+  max-width: 70ch;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.externalLink {
+  align-self: flex-start;
+  font-size: var(--text-sm);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.externalLink:hover {
+  text-decoration: underline;
+}
+
+.profileTabs {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.profileTab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.profileTab:hover {
+  color: var(--text);
+}
+
+.profileTab:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.profileTabActive {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  border-bottom-color: var(--text);
+}
+
+.tabCount {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* Portrait tiles                                                             */
+
+.tileGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  max-width: 960px;
+}
+
+@media (max-width: 560px) {
+  .tileGrid {
+    gap: var(--space-2);
+  }
+}
+
+.tile {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: inherit;
+  text-decoration: none;
+}
+
+.tile:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.28s ease;
+}
+
+.tile:hover img {
+  transform: scale(1.035);
+}
+
+.tileEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.tileShade {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  padding: var(--space-3);
+  background: linear-gradient(to top, rgb(0 0 0 / 62%) 0%, rgb(0 0 0 / 0%) 42%);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.tile:hover .tileShade,
+.tile:focus-visible .tileShade {
+  opacity: 1;
+}
+
+.tileTitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  line-height: var(--leading-sm);
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.tileChip {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--bg-base) 74%, transparent);
+  backdrop-filter: blur(4px);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.tileStory {
+  top: var(--space-2);
+  left: var(--space-2);
+}
+
+.tileDuration {
+  right: var(--space-2);
+  bottom: var(--space-2);
+}
+
+.loadMoreRow {
+  display: flex;
+  justify-content: center;
+  max-width: 960px;
+}
+
+@media (max-width: 640px) {
+  .profileHeader {
+    padding: var(--space-4);
+    gap: var(--space-4);
+  }
+
+  .avatarLarge {
+    width: 88px;
+    height: 88px;
+  }
+
+  .fallbackLarge {
+    font-size: 28px;
+  }
+}

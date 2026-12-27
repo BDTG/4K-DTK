@@ -328,6 +328,7 @@ __all__ = [
     "RESOLUTION_CLASSES",
     "ArchiveFilter",
     "author_row",
+    "authors",
     "content_row",
     "count",
     "duration_bucket",
@@ -377,6 +378,10 @@ class ArchiveFilter:
     #: for the rest, None for both. Like the collection filter this is a fact
     #: about what was kept rather than about the post.
     stored: bool | None = None
+    #: True for Douyin 24-hour stories (the app-only items), False for every
+    #: other post, None for both. NULL is "not known to be one": the ordinary
+    #: archive never chooses a value, only the story scan sets True.
+    story: bool | None = None
     #: Only these posts, by (platform, content_id): a hand-picked selection,
     #: which is what exporting the console's selected cards sends. None for no
     #: restriction; an empty tuple matches nothing.
@@ -489,6 +494,12 @@ def _apply(statement: Any, spec: ArchiveFilter) -> Any:
                 CollectionItem.content_id == ArchivedContent.content_id,
             )
             .exists()
+        )
+    if spec.story is True:
+        statement = statement.where(ArchivedContent.is_story.is_(True))
+    elif spec.story is False:
+        statement = statement.where(
+            or_(ArchivedContent.is_story.is_(False), ArchivedContent.is_story.is_(None))
         )
     if spec.stored is not None:
         statement = statement.where(_stored_clause() if spec.stored else ~_stored_clause())
@@ -801,6 +812,127 @@ async def mark_availability(
         )
         .values(**values)
     )
+
+
+async def authors(
+    session: AsyncSession,
+    *,
+    platform: str | None = None,
+    author_uid: str | None = None,
+    query: str | None = None,
+    limit: int = DEFAULT_PAGE,
+    cursor: str | None = None,
+) -> tuple[list[dict[str, Any]], str | None]:
+    """One page of authors this instance holds posts for, newest author first.
+
+    The Library's landing view: one entry per author with the avatar and name
+    the platform showed, plus the counts the author's page needs (posts and
+    stories this instance archived, and when their newest one was published).
+    Order is the same as the author-grouped archive - the author who published
+    most recently first, undated authors after every dated one - and the
+    cursor is that order's keyset, so a page boundary neither repeats nor
+    skips an author while the archive is being written to.
+
+    ``query`` is a substring of the nickname or the platform handle, with the
+    same trigram ILIKE semantics as the post search. ``author_uid`` narrows to
+    one author (the author page's own lookup) and ``platform`` to one site.
+    """
+    size = max(1, min(limit, MAX_PAGE))
+    latest = func.max(ArchivedContent.platform_created_at)
+    latest_story = func.max(ArchivedContent.platform_created_at).filter(
+        ArchivedContent.is_story.is_(True)
+    )
+    agg = (
+        select(
+            ArchivedContent.platform.label("platform"),
+            ArchivedContent.author_uid.label("author_uid"),
+            func.count().label("posts"),
+            func.count().filter(ArchivedContent.is_story.is_(True)).label("stories"),
+            latest.label("latest"),
+            latest_story.label("latest_story"),
+        )
+        .group_by(ArchivedContent.platform, ArchivedContent.author_uid)
+        .subquery()
+    )
+    statement = select(
+        ArchivedAuthor,
+        agg.c.posts,
+        agg.c.stories,
+        agg.c.latest,
+        agg.c.latest_story,
+    ).join(
+        agg,
+        (agg.c.platform == ArchivedAuthor.platform) & (agg.c.author_uid == ArchivedAuthor.uid),
+    )
+    if platform:
+        statement = statement.where(ArchivedAuthor.platform == platform)
+    if author_uid:
+        statement = statement.where(ArchivedAuthor.uid == author_uid)
+    if query and query.strip():
+        pattern = f"%{escape_like(query.strip())}%"
+        statement = statement.where(
+            or_(
+                ArchivedAuthor.nickname.ilike(pattern, escape=LIKE_ESCAPE),
+                ArchivedAuthor.unique_id.ilike(pattern, escape=LIKE_ESCAPE),
+            )
+        )
+    if cursor:
+        decoded = _author_cursor_decode(cursor)
+        if decoded is None:
+            return [], None
+        at, cursor_platform, cursor_uid = decoded
+        if at is None:
+            statement = statement.where(
+                agg.c.latest.is_(None),
+                tuple_(agg.c.author_uid, agg.c.platform)
+                < tuple_(literal(cursor_uid), literal(cursor_platform)),
+            )
+        else:
+            statement = statement.where(
+                or_(
+                    tuple_(agg.c.latest, agg.c.author_uid, agg.c.platform)
+                    < tuple_(literal(at), literal(cursor_uid), literal(cursor_platform)),
+                    agg.c.latest.is_(None),
+                )
+            )
+    statement = statement.order_by(
+        agg.c.latest.desc().nullslast(),
+        agg.c.author_uid.desc(),
+        agg.c.platform.desc(),
+    ).limit(size + 1)
+    rows = list((await session.execute(statement)).all())
+    has_more = len(rows) > size
+    chosen = rows[:size]
+    items: list[dict[str, Any]] = []
+    for row in chosen:
+        author = row[0]
+        items.append(
+            {
+                "platform": author.platform,
+                "uid": author.uid,
+                "unique_id": author.unique_id,
+                "nickname": author.nickname,
+                "avatar_url": author.avatar_url,
+                "signature": author.signature,
+                "verified": bool(author.verified),
+                "web_url": author.web_url,
+                "follower_count": author.follower_count,
+                "following_count": author.following_count,
+                "content_count": author.content_count,
+                "total_digg": author.total_digg,
+                "posts": int(row.posts or 0),
+                "stories": int(row.stories or 0),
+                "latest_post_at": row.latest.astimezone(UTC).isoformat() if row.latest else None,
+                "latest_story_at": row.latest_story.astimezone(UTC).isoformat()
+                if row.latest_story
+                else None,
+            }
+        )
+    next_cursor = None
+    if has_more and chosen:
+        last = chosen[-1]
+        next_cursor = _author_cursor_encode(last.latest, last[0].platform, last[0].uid)
+    return items, next_cursor
 
 
 async def stats(session: AsyncSession) -> dict[str, Any]:

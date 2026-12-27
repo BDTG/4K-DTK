@@ -1,0 +1,355 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useParams } from 'wouter'
+
+import { Button, Card, EmptyState, ErrorState, Skeleton } from '@/components'
+import { useApiQuery, useFormatters } from '@/hooks'
+import { apiGet } from '@/lib/api'
+import { paths } from '@/lib/endpoints'
+
+import {
+  AUTHOR_PAGE_LIMIT,
+  AuthorAvatar,
+  VerifiedBadge,
+  type AuthorsPage,
+} from './LibraryAuthors'
+import styles from './Authors.module.css'
+
+/**
+ * One author's profile, drawn with the grammar both platforms use: face and
+ * bio on top, the counts beside the face, then a tabbed grid underneath.
+ *
+ * Posts and stories are separate tabs because the archive stores both and the
+ * platform itself separates posts from stories. A tile opens the post's existing
+ * detail drawer by linking back to the Library's post view with its id; the
+ * drawer is the same one every other link in the console opens.
+ */
+
+interface AuthorPostRow {
+  platform: string
+  content_id: string
+  kind: string
+  title: string
+  cover_url: string | null
+  duration_ms: number | null
+  story: boolean
+}
+
+interface AuthorPostsPage {
+  items: AuthorPostRow[]
+  cursor: string | null
+  has_more: boolean
+}
+
+type ProfileTab = 'posts' | 'stories'
+
+interface ExtraPages {
+  key: string
+  rows: AuthorPostRow[]
+  /** undefined: only the first page has been asked for so far. */
+  cursor: string | null | undefined
+  loading: boolean
+  error: unknown
+}
+
+const NO_EXTRA: ExtraPages = {
+  key: '',
+  rows: [],
+  cursor: undefined,
+  loading: false,
+  error: null,
+}
+
+export default function AuthorProfile() {
+  const { t } = useTranslation(['console', 'common'])
+  const { platform, uid } = useParams<{ platform: string; uid: string }>()
+  const [tab, setTab] = useState<ProfileTab>('posts')
+
+  const scopeKey = `${platform}|${uid}|${tab}`
+  const [extra, setExtra] = useState<ExtraPages>(NO_EXTRA)
+  const current = extra.key === scopeKey ? extra : NO_EXTRA
+
+  const authorQuery = useApiQuery<AuthorsPage>({
+    key: ['archive', 'author', platform, uid],
+    path: paths.archive.authors,
+    params: { platform, author_uid: uid, limit: '1' },
+  })
+  const author = authorQuery.data?.items[0] ?? null
+
+  const queryParams = {
+    platform,
+    author_uid: uid,
+    story: tab === 'stories' ? 'true' : 'false',
+    limit: String(AUTHOR_PAGE_LIMIT),
+  }
+  const list = useApiQuery<AuthorPostsPage>({
+    key: ['archive', 'author-posts', platform, uid, tab],
+    path: paths.archive.list,
+    params: queryParams,
+  })
+
+  const rows = [...(list.data?.items ?? []), ...current.rows]
+  const cursor = current.cursor !== undefined ? current.cursor : (list.data?.cursor ?? null)
+  const hasMore =
+    current.cursor !== undefined ? current.cursor !== null : Boolean(list.data?.has_more)
+
+  async function loadMore() {
+    if (!cursor || current.loading) return
+    const before = current
+    setExtra({ key: scopeKey, rows: before.rows, cursor: before.cursor, loading: true, error: null })
+    try {
+      const page = await apiGet<AuthorPostsPage>(paths.archive.list, {
+        params: { ...queryParams, cursor },
+      })
+      setExtra({
+        key: scopeKey,
+        rows: [...before.rows, ...page.items],
+        cursor: page.cursor,
+        loading: false,
+        error: null,
+      })
+    } catch (error) {
+      setExtra({
+        key: scopeKey,
+        rows: before.rows,
+        cursor: before.cursor,
+        loading: false,
+        error,
+      })
+    }
+  }
+
+  return (
+    <div className="u-page">
+      <Link href="/library" className={styles.backLink}>
+        {t('library.profile.back')}
+      </Link>
+
+      {authorQuery.isLoading ? (
+        <Skeleton height={176} radius="var(--radius-lg)" />
+      ) : authorQuery.error ? (
+        <ErrorState
+          error={authorQuery.error}
+          onRetry={() => {
+            void authorQuery.refetch()
+          }}
+        />
+      ) : !author ? (
+        <Card>
+          <EmptyState
+            title={t('library.profile.notFoundTitle')}
+            description={t('library.profile.notFoundDescription')}
+            action={
+              <Link href="/library" className={styles.backLink}>
+                {t('library.profile.back')}
+              </Link>
+            }
+          />
+        </Card>
+      ) : (
+        <>
+          <header className={styles.profileHeader}>
+            <AuthorAvatar name={author.nickname} url={author.avatar_url} large />
+            <div className={styles.profileMain}>
+              <div className={styles.nameRow}>
+                <h1 className={styles.profileName}>{author.nickname}</h1>
+                {author.verified ? (
+                  <VerifiedBadge
+                    className={styles.verifiedInline}
+                    label={t('library.authors.verified')}
+                  />
+                ) : null}
+                {author.unique_id ? (
+                  <span className={styles.handle}>@{author.unique_id}</span>
+                ) : null}
+              </div>
+
+              <div className={styles.stats}>
+                <span className={styles.stat}>
+                  <strong>{compactCount(author.posts)}</strong>
+                  {t('library.profile.stats.posts')}
+                </span>
+                <span className={styles.stat}>
+                  <strong>{compactCount(author.stories)}</strong>
+                  {t('library.profile.stats.stories')}
+                </span>
+                {author.follower_count !== null && author.follower_count > 0 ? (
+                  <span className={styles.stat}>
+                    <strong>{compactCount(author.follower_count)}</strong>
+                    {t('library.profile.stats.followers')}
+                  </span>
+                ) : null}
+                {author.total_digg !== null && author.total_digg > 0 ? (
+                  <span className={styles.stat}>
+                    <strong>{compactCount(author.total_digg)}</strong>
+                    {t('library.profile.stats.likes')}
+                  </span>
+                ) : null}
+              </div>
+
+              {author.signature?.trim() ? (
+                <p className={styles.bio}>{author.signature}</p>
+              ) : null}
+
+              {author.web_url ? (
+                <a
+                  className={styles.externalLink}
+                  href={author.web_url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  {t('library.profile.openOn', { platform: author.platform })}
+                </a>
+              ) : null}
+            </div>
+          </header>
+
+          <div
+            className={styles.profileTabs}
+            role="tablist"
+            aria-label={t('library.profile.tabsLabel')}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'posts'}
+              className={
+                tab === 'posts'
+                  ? `${styles.profileTab} ${styles.profileTabActive}`
+                  : styles.profileTab
+              }
+              onClick={() => {
+                setTab('posts')
+              }}
+            >
+              {t('library.profile.tab.posts')}
+              <span className={styles.tabCount}>{author.posts}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'stories'}
+              className={
+                tab === 'stories'
+                  ? `${styles.profileTab} ${styles.profileTabActive}`
+                  : styles.profileTab
+              }
+              onClick={() => {
+                setTab('stories')
+              }}
+            >
+              {t('library.profile.tab.stories')}
+              <span className={styles.tabCount}>{author.stories}</span>
+            </button>
+          </div>
+
+          {list.isLoading ? (
+            <div className={styles.tileGrid}>
+              {Array.from({ length: 6 }, (_, index) => (
+                <Skeleton key={index} height={260} />
+              ))}
+            </div>
+          ) : list.error ? (
+            <ErrorState
+              error={list.error}
+              onRetry={() => {
+                void list.refetch()
+              }}
+            />
+          ) : rows.length === 0 ? (
+            <Card>
+              <EmptyState
+                title={
+                  tab === 'stories'
+                    ? t('library.profile.storiesEmptyTitle')
+                    : t('library.profile.emptyTitle')
+                }
+                description={
+                  tab === 'stories'
+                    ? t('library.profile.storiesEmptyDescription')
+                    : t('library.profile.emptyDescription')
+                }
+              />
+            </Card>
+          ) : (
+            <>
+              <div className={styles.tileGrid}>
+                {rows.map((row) => (
+                  <PostTile key={`${row.platform}:${row.content_id}`} row={row} />
+                ))}
+              </div>
+              {hasMore && !current.error ? (
+                <div className={styles.loadMoreRow}>
+                  <Button
+                    variant="secondary"
+                    loading={current.loading}
+                    onClick={() => {
+                      void loadMore()
+                    }}
+                  >
+                    {t('library.profile.loadMore')}
+                  </Button>
+                </div>
+              ) : null}
+              {current.error ? (
+                <p className={styles.moreHint} role="alert">
+                  {t('library.profile.loadMoreError')}
+                </p>
+              ) : null}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+function PostTile({ row }: { row: AuthorPostRow }) {
+  const { t } = useTranslation(['console', 'common'])
+  const formatters = useFormatters()
+  const [broken, setBroken] = useState(false)
+  const cover = row.cover_url && !broken ? row.cover_url : null
+  const caption = row.title || t('library.untitled')
+
+  return (
+    <Link
+      href={`/library?platform=${encodeURIComponent(row.platform)}&content_id=${encodeURIComponent(row.content_id)}`}
+      className={styles.tile}
+      title={caption}
+    >
+      {cover ? (
+        <img
+          src={cover}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => {
+            setBroken(true)
+          }}
+        />
+      ) : (
+        <span className={styles.tileEmpty}>{t('library.untitled')}</span>
+      )}
+      {row.story ? (
+        <span className={`${styles.tileChip} ${styles.tileStory}`}>
+          {t('library.profile.storyBadge')}
+        </span>
+      ) : null}
+      <span className={`${styles.tileChip} ${styles.tileDuration}`}>
+        {row.duration_ms ? formatters.duration(row.duration_ms) : t('library.profile.albumBadge')}
+      </span>
+      <span className={styles.tileShade}>
+        <span className={styles.tileTitle}>{caption}</span>
+      </span>
+    </Link>
+  )
+}
+
+/** Compact number formatting for the profile's stats line. */
+function compactCount(value: number | null): string {
+  if (value === null) return '0'
+  return new Intl.NumberFormat(undefined, {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(value)
+}

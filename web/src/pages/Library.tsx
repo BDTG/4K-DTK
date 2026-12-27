@@ -35,6 +35,7 @@ import { PLATFORMS } from '@/lib/types'
 
 import styles from './Library.module.css'
 import { NO_TALLY, eachInTurn, type StopFlag, type Tally } from './downloadRuns'
+import { LibraryAuthors, LibraryTabs, wantsPostsView } from './LibraryAuthors'
 
 /**
  * What this instance has already collected.
@@ -347,7 +348,7 @@ function queryOf(
   return params
 }
 
-export default function Library() {
+function LibraryPosts() {
   const { t } = useTranslation(['console', 'common'])
   const toast = useToast()
   const formatters = useFormatters()
@@ -902,6 +903,8 @@ export default function Library() {
           </>
         }
       />
+
+      <LibraryTabs mode="posts" />
 
       <div className={styles.tiles}>
         {/* Every count of posts now says how many of them are on the disk.
@@ -2038,4 +2041,14 @@ function Detail({
       ) : null}
     </div>
   )
+}
+
+/**
+ * The Library's two faces: the author directory (default) and the post wall.
+ * Old links that carry a post or a filter still land on the wall, so nothing
+ * that pointed into the archive stops working.
+ */
+export default function Library() {
+  const [params] = useSearchParams()
+  return wantsPostsView(params) ? <LibraryPosts /> : <LibraryAuthors />
 }

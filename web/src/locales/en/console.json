@@ -2483,7 +2483,49 @@
       "body": "{count, plural, one {# post and any media stored for it will be deleted from this instance.} other {# posts and any media stored for them will be deleted from this instance.}} The posts stay on the platform. This cannot be undone and there is no trash. Their download records go too, so they are not counted as cleaned up on the downloads page; to remove only the files and keep the records, delete them from the downloads page.",
       "action": "Delete"
     },
-    "exportVideo": "Export the video file"
+    "exportVideo": "Export the video file",
+    "tabs": {
+      "label": "Library views",
+      "authors": "Authors",
+      "posts": "Posts"
+    },
+    "authors": {
+      "description": "The authors this instance has collected, one face and one name each. Open an author to see their profile and posts.",
+      "searchPlaceholder": "Search authors by name or handle",
+      "search": "Search authors",
+      "searchAction": "Search",
+      "verified": "Verified account",
+      "emptyTitle": "No authors yet",
+      "emptyDescription": "Authors appear here as soon as the archive holds a post of theirs.",
+      "emptySearchTitle": "No matching author",
+      "emptySearchDescription": "No archived author's name or handle contains that text.",
+      "moreHint": "Showing the first 200 authors; search to narrow the list."
+    },
+    "profile": {
+      "back": "Back to authors",
+      "notFoundTitle": "Author not in the archive",
+      "notFoundDescription": "No post of this author has been archived, so there is no profile to show.",
+      "tabsLabel": "Author sections",
+      "tab": {
+        "posts": "Posts",
+        "stories": "Stories"
+      },
+      "stats": {
+        "posts": "posts",
+        "stories": "stories",
+        "followers": "followers",
+        "likes": "likes"
+      },
+      "openOn": "View on {platform}",
+      "storyBadge": "Story",
+      "albumBadge": "Album",
+      "loadMore": "Load more posts",
+      "loadMoreError": "The next page could not be loaded. Try again.",
+      "emptyTitle": "No posts here yet",
+      "emptyDescription": "Nothing of this author has been archived outside stories.",
+      "storiesEmptyTitle": "No stories saved",
+      "storiesEmptyDescription": "No active story of this author was captured while it was visible."
+    }
   },
   "watchlist": {
     "title": "Watchlist",
