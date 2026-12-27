@@ -571,6 +571,46 @@ class ArchivedAuthor(Base):
         return _repr("ArchivedAuthor", platform=self.platform, uid=self.uid)
 
 
+class AuthorAlias(Base):
+    """One author's side account (alias), linked to a main account.
+
+    Kept out of ``archived_authors`` on purpose: the content rows keep the
+    account that actually published them, so a link can be removed at any time
+    and the posts are the alias account's again. Readers merge the group: the
+    main account's profile and the author-grouped views include the aliases,
+    and the alias profile says whose side account it is instead of repeating
+    the merged posts. ``alias_uid`` is unique per platform, so one account has
+    at most one main, and the link never chains (checked by the service).
+    """
+
+    __tablename__ = "author_aliases"
+
+    platform: Mapped[str] = mapped_column(Text, primary_key=True)
+    alias_uid: Mapped[str] = mapped_column(Text, primary_key=True)
+    main_uid: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("alias_uid <> main_uid", name="ck_author_aliases_distinct"),
+        ForeignKeyConstraint(
+            ["platform", "alias_uid"],
+            ["archived_authors.platform", "archived_authors.uid"],
+            name="fk_author_aliases_alias",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["platform", "main_uid"],
+            ["archived_authors.platform", "archived_authors.uid"],
+            name="fk_author_aliases_main",
+            ondelete="CASCADE",
+        ),
+        Index("ix_author_aliases_main", "platform", "main_uid"),
+    )
+
+    def __repr__(self) -> str:
+        return _repr("AuthorAlias", platform=self.platform, alias_uid=self.alias_uid)
+
+
 class ArchivedContent(Base):
     """One post's current state, plus the classification derived on write.
 
@@ -1016,6 +1056,7 @@ TABLE_NAMES: Final[tuple[str, ...]] = (
     "collections",
     "collection_items",
     "story_devices",
+    "author_aliases",
 )
 
 #: Values the corresponding text columns accept, kept beside the models so a

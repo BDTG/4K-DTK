@@ -709,6 +709,14 @@
       "archive_authors": {
         "summary": "Archived authors",
         "description": "One page of authors this instance holds posts for, most recently published first: avatar, profile text, archived post and story counts."
+      },
+      "archive_alias_link": {
+        "summary": "Link an author as a side account",
+        "description": "Link one archived author as a side account (alias) of a main account. The side account keeps its profile but shows whose alias it is; its posts are merged into the main account's profile and counts."
+      },
+      "archive_alias_unlink": {
+        "summary": "Unlink a side account",
+        "description": "Remove one side-account link. The author is an ordinary author again and its posts return to its own profile."
       }
     },
     "param": {
@@ -790,7 +798,8 @@
       "wait": "Hold the connection until the task finishes, up to this many seconds - this is how to make the call synchronous. Finished in time gives 200 with the result; not finished gives 202 with the task id and `state: running`, which is not an error and loses nothing. Above the instance ceiling shown as `maximum` it is a 400, rejected rather than shortened. Omitted or 0 returns 202 at once. See the description at the top of this document.",
       "serves": "Only identities rotation may hand out for this endpoint, such as `douyin.author_posts`: those in ordinary rotation and those limited to a list that names it. Reserved identities never match, and guests do not where the endpoint needs a login from its first page.",
       "ready": "Only identities the scheduler would hand out now: active, or degraded as a fallback. With `serves`, the identities the coverage card counts as able to serve that endpoint.",
-      "story": "True for Douyin stories (the app-only 24-hour items), false for every other post."
+      "story": "True for Douyin stories (the app-only 24-hour items), false for every other post.",
+      "alias_uid": "The side account's author id."
     },
     "field": {
       "ApiKeyCreate": {
@@ -1003,6 +1012,9 @@
       },
       "IdentityUpdate": {
         "note": "The note, or null to clear it. One line, at most 200 characters once trimmed; blank clears it too. Required, so that an empty body cannot read as clearing it."
+      },
+      "AliasLink": {
+        "main_uid": "The main account's author id (sec_uid for Douyin). The side account in the URL is folded into this account's profile and counts."
       }
     },
     "response": {

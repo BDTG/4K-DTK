@@ -32,7 +32,7 @@ import binascii
 import unicodedata
 import uuid
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any, Final
 
@@ -40,9 +40,16 @@ from sqlalchemy import delete, func, literal, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dtk.core.errors import InvalidParam, NotFound
 from dtk.core.logging import get_logger
 from dtk.db.base import affected
-from dtk.db.models import ArchivedAuthor, ArchivedContent, CollectionItem, MediaDownload
+from dtk.db.models import (
+    ArchivedAuthor,
+    ArchivedContent,
+    AuthorAlias,
+    CollectionItem,
+    MediaDownload,
+)
 from dtk.models import Author, Content, Page
 
 log = get_logger(__name__)
@@ -333,6 +340,7 @@ __all__ = [
     "count",
     "duration_bucket",
     "get",
+    "link_alias",
     "orientation_of",
     "record",
     "remove",
@@ -340,6 +348,7 @@ __all__ = [
     "script_of",
     "search",
     "stats",
+    "unlink_alias",
 ]
 
 
@@ -382,6 +391,10 @@ class ArchiveFilter:
     #: other post, None for both. NULL is "not known to be one": the ordinary
     #: archive never chooses a value, only the story scan sets True.
     story: bool | None = None
+    #: The resolved author group of `author_uid`: the main account plus its
+    #: side accounts (aliases). Filled by `_expand_aliases` when the author is
+    #: linked; None means `author_uid` is a plain one-author filter.
+    author_uids: tuple[str, ...] | None = None
     #: Only these posts, by (platform, content_id): a hand-picked selection,
     #: which is what exporting the console's selected cards sends. None for no
     #: restriction; an empty tuple matches nothing.
@@ -466,7 +479,9 @@ def _search_clause(term: str) -> Any:
 def _apply(statement: Any, spec: ArchiveFilter) -> Any:
     if spec.platform:
         statement = statement.where(ArchivedContent.platform == spec.platform)
-    if spec.author_uid:
+    if spec.author_uids is not None:
+        statement = statement.where(ArchivedContent.author_uid.in_(list(spec.author_uids)))
+    elif spec.author_uid:
         statement = statement.where(ArchivedContent.author_uid == spec.author_uid)
     if spec.tag:
         # `contains` on a Postgres array is the @> operator, which the GIN index
@@ -560,6 +575,7 @@ async def search(
     last one. An unreadable cursor yields an empty page rather than silently
     restarting from the top.
     """
+    spec = await _expand_aliases(session, spec)
     if group_by == "author":
         return await _search_by_author(session, spec, limit=limit, cursor=cursor)
     if group_by is not None:
@@ -814,6 +830,96 @@ async def mark_availability(
     )
 
 
+def _alias_maps(
+    rows: Sequence[AuthorAlias],
+) -> tuple[dict[tuple[str, str], str], dict[tuple[str, str], list[str]]]:
+    alias_to_main: dict[tuple[str, str], str] = {}
+    main_to_aliases: dict[tuple[str, str], list[str]] = {}
+    for row in rows:
+        alias_to_main[(row.platform, row.alias_uid)] = row.main_uid
+        main_to_aliases.setdefault((row.platform, row.main_uid), []).append(row.alias_uid)
+    return alias_to_main, main_to_aliases
+
+
+async def _expand_aliases(session: AsyncSession, spec: ArchiveFilter) -> ArchiveFilter:
+    """Replace `author_uid` with its whole group when the author is linked.
+
+    Filtering by the main account returns its side accounts' posts too;
+    filtering by a side account resolves to the same group, so a link on a
+    content card lands on the main account's profile as a whole. An author
+    with no link keeps the plain one-column filter.
+    """
+    if not spec.author_uid or not spec.platform or spec.author_uids is not None:
+        return spec
+    rows = list(
+        (
+            await session.scalars(select(AuthorAlias).where(AuthorAlias.platform == spec.platform))
+        ).all()
+    )
+    if not rows:
+        return spec
+    alias_to_main = {row.alias_uid: row.main_uid for row in rows}
+    main_uid = alias_to_main.get(spec.author_uid, spec.author_uid)
+    group = tuple(sorted({main_uid, *(row.alias_uid for row in rows if row.main_uid == main_uid)}))
+    if group == (spec.author_uid,):
+        return spec
+    return replace(spec, author_uid=None, author_uids=group)
+
+
+async def link_alias(
+    session: AsyncSession, platform: str, alias_uid: str, main_uid: str
+) -> dict[str, str]:
+    """Link one archived author as a side account of another.
+
+    No chains: a side account cannot already be a side account, a main account
+    cannot itself be a side account, and an author that already has side
+    accounts cannot become one. Self-links are refused. All of these are
+    InvalidParam rather than a new error code: the caller named a combination
+    that has no meaning, not a resource that is missing.
+    """
+    if alias_uid == main_uid:
+        raise InvalidParam("an author cannot be an alias of themselves")
+    alias = await session.get(ArchivedAuthor, (platform, alias_uid))
+    if alias is None:
+        raise NotFound("this instance has not archived that side account")
+    main = await session.get(ArchivedAuthor, (platform, main_uid))
+    if main is None:
+        raise NotFound("this instance has not archived that main account")
+    if await session.get(AuthorAlias, (platform, alias_uid)) is not None:
+        raise InvalidParam("this author is already linked as a side account")
+    if await session.get(AuthorAlias, (platform, main_uid)) is not None:
+        raise InvalidParam("that main account is itself a side account; detach it first")
+    children = (
+        await session.scalars(
+            select(AuthorAlias.alias_uid).where(
+                AuthorAlias.platform == platform, AuthorAlias.main_uid == alias_uid
+            )
+        )
+    ).all()
+    if children:
+        raise InvalidParam("this author already has side accounts; detach them first")
+    session.add(
+        AuthorAlias(
+            platform=platform,
+            alias_uid=alias_uid,
+            main_uid=main_uid,
+            created_at=datetime.now(UTC),
+        )
+    )
+    await session.flush()
+    return {"platform": platform, "alias_uid": alias_uid, "main_uid": main_uid}
+
+
+async def unlink_alias(session: AsyncSession, platform: str, alias_uid: str) -> bool:
+    """Remove one side-account link. The posts stay where they were authored."""
+    row = await session.get(AuthorAlias, (platform, alias_uid))
+    if row is None:
+        return False
+    await session.delete(row)
+    await session.flush()
+    return True
+
+
 async def authors(
     session: AsyncSession,
     *,
@@ -830,40 +936,18 @@ async def authors(
     stories this instance archived, and when their newest one was published).
     Order is the same as the author-grouped archive - the author who published
     most recently first, undated authors after every dated one - and the
-    cursor is that order's keyset, so a page boundary neither repeats nor
-    skips an author while the archive is being written to.
+    cursor is that order's keyset.
 
-    ``query`` is a substring of the nickname or the platform handle, with the
-    same trigram ILIKE semantics as the post search. ``author_uid`` narrows to
-    one author (the author page's own lookup) and ``platform`` to one site.
+    Side accounts are folded into their main account here: the main's counts
+    include its aliases and its ``aliases`` list names them; an alias row
+    keeps its own profile but carries ``alias_of`` (the main account) and its
+    own, unmerged counts. Content rows themselves are never rewritten, so
+    unlinking restores every count without losing which account published
+    what. The group has few rows (one per author), so the fold happens here in
+    Python after two indexed reads rather than in a self-join.
     """
     size = max(1, min(limit, MAX_PAGE))
-    latest = func.max(ArchivedContent.platform_created_at)
-    latest_story = func.max(ArchivedContent.platform_created_at).filter(
-        ArchivedContent.is_story.is_(True)
-    )
-    agg = (
-        select(
-            ArchivedContent.platform.label("platform"),
-            ArchivedContent.author_uid.label("author_uid"),
-            func.count().label("posts"),
-            func.count().filter(ArchivedContent.is_story.is_(True)).label("stories"),
-            latest.label("latest"),
-            latest_story.label("latest_story"),
-        )
-        .group_by(ArchivedContent.platform, ArchivedContent.author_uid)
-        .subquery()
-    )
-    statement = select(
-        ArchivedAuthor,
-        agg.c.posts,
-        agg.c.stories,
-        agg.c.latest,
-        agg.c.latest_story,
-    ).join(
-        agg,
-        (agg.c.platform == ArchivedAuthor.platform) & (agg.c.author_uid == ArchivedAuthor.uid),
-    )
+    statement = select(ArchivedAuthor)
     if platform:
         statement = statement.where(ArchivedAuthor.platform == platform)
     if author_uid:
@@ -876,63 +960,140 @@ async def authors(
                 ArchivedAuthor.unique_id.ilike(pattern, escape=LIKE_ESCAPE),
             )
         )
+    rows = list((await session.scalars(statement)).all())
+    if not rows:
+        return [], None
+
+    stats_statement = select(
+        ArchivedContent.platform,
+        ArchivedContent.author_uid,
+        func.count(),
+        func.count().filter(ArchivedContent.is_story.is_(True)),
+        func.max(ArchivedContent.platform_created_at),
+        func.max(ArchivedContent.platform_created_at).filter(ArchivedContent.is_story.is_(True)),
+    ).group_by(ArchivedContent.platform, ArchivedContent.author_uid)
+    if platform:
+        stats_statement = stats_statement.where(ArchivedContent.platform == platform)
+    raw_stats: dict[tuple[str, str], tuple[int, int, datetime | None, datetime | None]] = {
+        (p, uid): (int(posts or 0), int(stories or 0), latest, latest_story)
+        for p, uid, posts, stories, latest, latest_story in (
+            await session.execute(stats_statement)
+        ).all()
+    }
+    all_authors = {
+        (a.platform, a.uid): a for a in (await session.scalars(select(ArchivedAuthor))).all()
+    }
+    alias_rows = list((await session.scalars(select(AuthorAlias))).all())
+    alias_to_main, main_to_aliases = _alias_maps(alias_rows)
+
+    dated: list[tuple[datetime, str, str, dict[str, Any]]] = []
+    undated: list[tuple[None, str, str, dict[str, Any]]] = []
+    for author in rows:
+        key = (author.platform, author.uid)
+        own_posts, own_stories, own_latest, own_latest_story = raw_stats.get(
+            key, (0, 0, None, None)
+        )
+        aliases_out: list[dict[str, Any]] = []
+        alias_of: dict[str, Any] | None = None
+        if key in alias_to_main:
+            main_key = (author.platform, alias_to_main[key])
+            main_author = all_authors.get(main_key)
+            alias_of = {
+                "uid": main_key[1],
+                "nickname": main_author.nickname if main_author is not None else None,
+            }
+            posts, stories, latest, latest_story = (
+                own_posts,
+                own_stories,
+                own_latest,
+                own_latest_story,
+            )
+        else:
+            posts, stories, latest, latest_story = (
+                own_posts,
+                own_stories,
+                own_latest,
+                own_latest_story,
+            )
+            for alias_uid in sorted(main_to_aliases.get(key, [])):
+                alias_key = (author.platform, alias_uid)
+                a_posts, a_stories, a_latest, a_latest_story = raw_stats.get(
+                    alias_key, (0, 0, None, None)
+                )
+                posts += a_posts
+                stories += a_stories
+                if a_latest is not None and (latest is None or a_latest > latest):
+                    latest = a_latest
+                if a_latest_story is not None and (
+                    latest_story is None or a_latest_story > latest_story
+                ):
+                    latest_story = a_latest_story
+                alias_author = all_authors.get(alias_key)
+                if alias_author is not None:
+                    aliases_out.append(
+                        {
+                            "uid": alias_author.uid,
+                            "nickname": alias_author.nickname,
+                            "unique_id": alias_author.unique_id,
+                            "avatar_url": alias_author.avatar_url,
+                        }
+                    )
+            aliases_out.sort(key=lambda row: (str(row["nickname"] or ""), str(row["uid"])))
+        item = {
+            "platform": author.platform,
+            "uid": author.uid,
+            "unique_id": author.unique_id,
+            "nickname": author.nickname,
+            "avatar_url": author.avatar_url,
+            "signature": author.signature,
+            "verified": bool(author.verified),
+            "web_url": author.web_url,
+            "follower_count": author.follower_count,
+            "following_count": author.following_count,
+            "content_count": author.content_count,
+            "total_digg": author.total_digg,
+            "posts": int(posts),
+            "stories": int(stories),
+            "latest_post_at": latest.astimezone(UTC).isoformat() if latest is not None else None,
+            "latest_story_at": latest_story.astimezone(UTC).isoformat()
+            if latest_story is not None
+            else None,
+            "aliases": aliases_out,
+            "alias_of": alias_of,
+        }
+        if latest is None:
+            undated.append((None, author.uid, author.platform, item))
+        else:
+            dated.append((latest, author.uid, author.platform, item))
+
+    dated.sort(key=lambda entry: (entry[0], entry[1], entry[2]), reverse=True)
+    undated.sort(key=lambda entry: (entry[1], entry[2]), reverse=True)
+    ordered: list[tuple[datetime | None, str, str, dict[str, Any]]] = [*dated, *undated]
     if cursor:
         decoded = _author_cursor_decode(cursor)
         if decoded is None:
             return [], None
         at, cursor_platform, cursor_uid = decoded
         if at is None:
-            statement = statement.where(
-                agg.c.latest.is_(None),
-                tuple_(agg.c.author_uid, agg.c.platform)
-                < tuple_(literal(cursor_uid), literal(cursor_platform)),
-            )
+            ordered = [
+                entry
+                for entry in ordered
+                if entry[0] is None and (entry[1], entry[2]) < (cursor_uid, cursor_platform)
+            ]
         else:
-            statement = statement.where(
-                or_(
-                    tuple_(agg.c.latest, agg.c.author_uid, agg.c.platform)
-                    < tuple_(literal(at), literal(cursor_uid), literal(cursor_platform)),
-                    agg.c.latest.is_(None),
-                )
-            )
-    statement = statement.order_by(
-        agg.c.latest.desc().nullslast(),
-        agg.c.author_uid.desc(),
-        agg.c.platform.desc(),
-    ).limit(size + 1)
-    rows = list((await session.execute(statement)).all())
-    has_more = len(rows) > size
-    chosen = rows[:size]
-    items: list[dict[str, Any]] = []
-    for row in chosen:
-        author = row[0]
-        items.append(
-            {
-                "platform": author.platform,
-                "uid": author.uid,
-                "unique_id": author.unique_id,
-                "nickname": author.nickname,
-                "avatar_url": author.avatar_url,
-                "signature": author.signature,
-                "verified": bool(author.verified),
-                "web_url": author.web_url,
-                "follower_count": author.follower_count,
-                "following_count": author.following_count,
-                "content_count": author.content_count,
-                "total_digg": author.total_digg,
-                "posts": int(row.posts or 0),
-                "stories": int(row.stories or 0),
-                "latest_post_at": row.latest.astimezone(UTC).isoformat() if row.latest else None,
-                "latest_story_at": row.latest_story.astimezone(UTC).isoformat()
-                if row.latest_story
-                else None,
-            }
-        )
+            ordered = [
+                entry
+                for entry in ordered
+                if entry[0] is None
+                or (entry[0], entry[1], entry[2]) < (at, cursor_uid, cursor_platform)
+            ]
+    has_more = len(ordered) > size
+    page = ordered[:size]
     next_cursor = None
-    if has_more and chosen:
-        last = chosen[-1]
-        next_cursor = _author_cursor_encode(last.latest, last[0].platform, last[0].uid)
-    return items, next_cursor
+    if has_more and page:
+        last = page[-1]
+        next_cursor = _author_cursor_encode(last[0], last[2], last[1])
+    return [entry[3] for entry in page], next_cursor
 
 
 async def stats(session: AsyncSession) -> dict[str, Any]:

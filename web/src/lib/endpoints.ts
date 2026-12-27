@@ -75,6 +75,9 @@ export const paths = {
     list: `${API_V1}/archive`,
     /** Authors this instance holds posts for, with avatar and profile text. */
     authors: `${API_V1}/archive/authors`,
+    /** POST links this author as a side account of `main_uid`; DELETE unlinks. */
+    alias: (platform: string, uid: string) =>
+      `${API_V1}/archive/authors/${encodeURIComponent(platform)}/${encodeURIComponent(uid)}/alias`,
     stats: `${API_V1}/archive/stats`,
     /** GET exports what a filter matches; POST, the posts named in the body. */
     export: `${API_V1}/archive/export`,

@@ -2,9 +2,18 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useParams, useSearchParams } from 'wouter'
 
-import { Button, Card, EmptyState, ErrorState, Skeleton } from '@/components'
-import { useApiQuery, useFormatters } from '@/hooks'
-import { apiGet } from '@/lib/api'
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Input,
+  Modal,
+  Skeleton,
+  useToast,
+} from '@/components'
+import { useApiMutation, useApiQuery, useFormatters, useInvalidate } from '@/hooks'
+import { apiDelete, apiGet, apiPost } from '@/lib/api'
 import { patchParams } from '@/lib/contentLinks'
 import { paths } from '@/lib/endpoints'
 
@@ -22,10 +31,10 @@ import styles from './Authors.module.css'
  * One author's profile, drawn with the grammar both platforms use: face and
  * bio on top, the counts beside the face, then a tabbed grid underneath.
  *
- * Posts and stories are separate tabs because the archive stores both and the
- * platform itself separates posts from stories. A tile opens the post's existing
- * detail drawer by linking back to the Library's post view with its id; the
- * drawer is the same one every other link in the console opens.
+ * A side account (alias) keeps this page as its own, but says whose side
+ * account it is and links to the main account, where its posts are shown; its
+ * grid is not repeated here. The main account lists its side accounts beside
+ * the name with a remove button, and its tiles tag posts written by one.
  */
 
 interface AuthorPostsPage {
@@ -53,8 +62,14 @@ const NO_EXTRA: ExtraPages = {
   error: null,
 }
 
+function profilePath(platform: string, uid: string): string {
+  return `/library/author/${encodeURIComponent(platform)}/${encodeURIComponent(uid)}`
+}
+
 export default function AuthorProfile() {
   const { t } = useTranslation(['console', 'common'])
+  const toast = useToast()
+  const invalidate = useInvalidate()
   const { platform, uid } = useParams<{ platform: string; uid: string }>()
   const [params, setParams] = useSearchParams()
   const [location, navigate] = useLocation()
@@ -71,6 +86,8 @@ export default function AuthorProfile() {
     params: { platform, author_uid: uid, limit: '1' },
   })
   const author = authorQuery.data?.items[0] ?? null
+  const aliasOf = author?.alias_of ?? null
+  const aliases = author?.aliases ?? []
 
   const queryParams = {
     platform,
@@ -82,6 +99,7 @@ export default function AuthorProfile() {
     key: ['archive', 'author-posts', platform, uid, tab],
     path: paths.archive.list,
     params: queryParams,
+    enabled: Boolean(platform && uid) && !aliasOf,
   })
 
   const rows = [...(list.data?.items ?? []), ...current.rows]
@@ -98,6 +116,53 @@ export default function AuthorProfile() {
   const openPost = (row: ArchivedRow) => {
     setParams((prev) => patchParams(prev, { post: keyOf(row) }))
   }
+
+  // --- alias linking -------------------------------------------------------
+  const [aliasOpen, setAliasOpen] = useState(false)
+  const [aliasPickSearch, setAliasPickSearch] = useState('')
+  const candidates = useApiQuery<AuthorsPage>({
+    key: ['archive', 'authors', 'alias-pick'],
+    path: paths.archive.authors,
+    params: { limit: '200' },
+    enabled: aliasOpen,
+  })
+  const mainCandidates = (candidates.data?.items ?? []).filter((item) => {
+    if (item.uid === uid || item.alias_of) return false
+    const needle = aliasPickSearch.trim().toLowerCase()
+    if (!needle) return true
+    return (
+      item.nickname.toLowerCase().includes(needle) ||
+      (item.unique_id ?? '').toLowerCase().includes(needle)
+    )
+  })
+
+  const linkAlias = useApiMutation<void, { mainUid: string; mainNickname: string }>(
+    (vars) => apiPost(paths.archive.alias(platform, uid), { main_uid: vars.mainUid }),
+    {
+      onSuccess: (_result, vars) => {
+        setAliasOpen(false)
+        setAliasPickSearch('')
+        void invalidate(['archive'])
+        toast.success(t('library.profile.aliasLinked', { name: vars.mainNickname }))
+      },
+      onError: (error) => {
+        toast.apiError(error, t('library.profile.aliasLinkFailed'))
+      },
+    },
+  )
+
+  const unlinkAlias = useApiMutation<{ removed: boolean }, string>(
+    (aliasUid) => apiDelete(paths.archive.alias(platform, aliasUid)),
+    {
+      onSuccess: () => {
+        void invalidate(['archive'])
+        toast.success(t('library.profile.aliasRemoved'))
+      },
+      onError: (error) => {
+        toast.apiError(error)
+      },
+    },
+  )
 
   async function loadMore() {
     if (!cursor || current.loading) return
@@ -124,6 +189,9 @@ export default function AuthorProfile() {
       })
     }
   }
+
+  const aliasUids = new Set(aliases.map((alias) => alias.uid))
+  const mainName = aliasOf ? (aliasOf.nickname ?? aliasOf.uid) : ''
 
   return (
     <div className="u-page">
@@ -170,6 +238,45 @@ export default function AuthorProfile() {
                 ) : null}
               </div>
 
+              {aliasOf ? (
+                <div className={styles.aliasRow}>
+                  <Link
+                    href={profilePath(platform, aliasOf.uid)}
+                    className={`${styles.aliasChip} ${styles.aliasChipPlain}`}
+                  >
+                    {t('library.profile.aliasOf', { name: mainName })}
+                  </Link>
+                </div>
+              ) : null}
+
+              {aliases.length > 0 ? (
+                <div className={styles.aliasRow}>
+                  <span className={styles.aliasLabel}>{t('library.profile.aliasesLabel')}</span>
+                  {aliases.map((alias) => (
+                    <span key={alias.uid} className={styles.aliasChip}>
+                      <Link
+                        href={profilePath(platform, alias.uid)}
+                        className={styles.aliasChipLink}
+                      >
+                        {alias.nickname}
+                      </Link>
+                      <button
+                        type="button"
+                        className={styles.aliasRemove}
+                        aria-label={`${t('library.profile.unlinkAlias')}: ${alias.nickname}`}
+                        title={t('library.profile.unlinkAlias')}
+                        disabled={unlinkAlias.isPending}
+                        onClick={() => {
+                          unlinkAlias.mutate(alias.uid)
+                        }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+
               <div className={styles.stats}>
                 <span className={styles.stat}>
                   <strong>{compactCount(author.posts)}</strong>
@@ -197,133 +304,228 @@ export default function AuthorProfile() {
                 <p className={styles.bio}>{author.signature}</p>
               ) : null}
 
-              {author.web_url ? (
-                <a
-                  className={styles.externalLink}
-                  href={author.web_url}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                >
-                  {t('library.profile.openOn', { platform: author.platform })}
-                </a>
-              ) : null}
+              <div className={styles.profileActions}>
+                {author.web_url ? (
+                  <a
+                    className={styles.externalLink}
+                    href={author.web_url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                  >
+                    {t('library.profile.openOn', { platform: author.platform })}
+                  </a>
+                ) : null}
+                {!aliasOf ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setAliasOpen(true)
+                    }}
+                  >
+                    {t('library.profile.linkAsAlias')}
+                  </Button>
+                ) : null}
+              </div>
             </div>
           </header>
 
-          <div
-            className={styles.profileTabs}
-            role="tablist"
-            aria-label={t('library.profile.tabsLabel')}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'posts'}
-              className={
-                tab === 'posts'
-                  ? `${styles.profileTab} ${styles.profileTabActive}`
-                  : styles.profileTab
-              }
-              onClick={() => {
-                setTab('posts')
-              }}
-            >
-              {t('library.profile.tab.posts')}
-              <span className={styles.tabCount}>{author.posts}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'stories'}
-              className={
-                tab === 'stories'
-                  ? `${styles.profileTab} ${styles.profileTabActive}`
-                  : styles.profileTab
-              }
-              onClick={() => {
-                setTab('stories')
-              }}
-            >
-              {t('library.profile.tab.stories')}
-              <span className={styles.tabCount}>{author.stories}</span>
-            </button>
-          </div>
-
-          {list.isLoading ? (
-            <div className={styles.tileGrid}>
-              {Array.from({ length: 6 }, (_, index) => (
-                <Skeleton key={index} height={260} />
-              ))}
-            </div>
-          ) : list.error ? (
-            <ErrorState
-              error={list.error}
-              onRetry={() => {
-                void list.refetch()
-              }}
-            />
-          ) : rows.length === 0 ? (
+          {aliasOf ? (
             <Card>
               <EmptyState
-                title={
-                  tab === 'stories'
-                    ? t('library.profile.storiesEmptyTitle')
-                    : t('library.profile.emptyTitle')
-                }
-                description={
-                  tab === 'stories'
-                    ? t('library.profile.storiesEmptyDescription')
-                    : t('library.profile.emptyDescription')
+                title={t('library.profile.mergedTitle', { name: mainName })}
+                description={t('library.profile.mergedDescription', { name: mainName })}
+                action={
+                  <Link href={profilePath(platform, aliasOf.uid)} className={styles.backLink}>
+                    {t('library.profile.openMain', { name: mainName })}
+                  </Link>
                 }
               />
             </Card>
           ) : (
             <>
-              <div className={styles.tileGrid}>
-                {rows.map((row) => (
-                  <PostTile
-                    key={`${row.platform}:${row.content_id}`}
-                    row={row}
-                    href={`${location}?post=${encodeURIComponent(keyOf(row))}`}
-                    onOpen={() => {
-                      openPost(row)
-                    }}
-                  />
-                ))}
+              <div
+                className={styles.profileTabs}
+                role="tablist"
+                aria-label={t('library.profile.tabsLabel')}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'posts'}
+                  className={
+                    tab === 'posts'
+                      ? `${styles.profileTab} ${styles.profileTabActive}`
+                      : styles.profileTab
+                  }
+                  onClick={() => {
+                    setTab('posts')
+                  }}
+                >
+                  {t('library.profile.tab.posts')}
+                  <span className={styles.tabCount}>{author.posts}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'stories'}
+                  className={
+                    tab === 'stories'
+                      ? `${styles.profileTab} ${styles.profileTabActive}`
+                      : styles.profileTab
+                  }
+                  onClick={() => {
+                    setTab('stories')
+                  }}
+                >
+                  {t('library.profile.tab.stories')}
+                  <span className={styles.tabCount}>{author.stories}</span>
+                </button>
               </div>
-              {hasMore && !current.error ? (
-                <div className={styles.loadMoreRow}>
-                  <Button
-                    variant="secondary"
-                    loading={current.loading}
-                    onClick={() => {
-                      void loadMore()
-                    }}
-                  >
-                    {t('library.profile.loadMore')}
-                  </Button>
+
+              {list.isLoading ? (
+                <div className={styles.tileGrid}>
+                  {Array.from({ length: 6 }, (_, index) => (
+                    <Skeleton key={index} height={260} />
+                  ))}
                 </div>
-              ) : null}
-              {current.error ? (
-                <p className={styles.moreHint} role="alert">
-                  {t('library.profile.loadMoreError')}
-                </p>
-              ) : null}
+              ) : list.error ? (
+                <ErrorState
+                  error={list.error}
+                  onRetry={() => {
+                    void list.refetch()
+                  }}
+                />
+              ) : rows.length === 0 ? (
+                <Card>
+                  <EmptyState
+                    title={
+                      tab === 'stories'
+                        ? t('library.profile.storiesEmptyTitle')
+                        : t('library.profile.emptyTitle')
+                    }
+                    description={
+                      tab === 'stories'
+                        ? t('library.profile.storiesEmptyDescription')
+                        : t('library.profile.emptyDescription')
+                    }
+                  />
+                </Card>
+              ) : (
+                <>
+                  <div className={styles.tileGrid}>
+                    {rows.map((row) => (
+                      <PostTile
+                        key={`${row.platform}:${row.content_id}`}
+                        row={row}
+                        href={`${location}?post=${encodeURIComponent(keyOf(row))}`}
+                        aliasName={aliasUids.has(row.author.uid) ? row.author.nickname : null}
+                        onOpen={() => {
+                          openPost(row)
+                        }}
+                      />
+                    ))}
+                  </div>
+                  {hasMore && !current.error ? (
+                    <div className={styles.loadMoreRow}>
+                      <Button
+                        variant="secondary"
+                        loading={current.loading}
+                        onClick={() => {
+                          void loadMore()
+                        }}
+                      >
+                        {t('library.profile.loadMore')}
+                      </Button>
+                    </div>
+                  ) : null}
+                  {current.error ? (
+                    <p className={styles.moreHint} role="alert">
+                      {t('library.profile.loadMoreError')}
+                    </p>
+                  ) : null}
+                </>
+              )}
             </>
           )}
+
+          <PostDrawer
+            opened={opened}
+            listed={listed}
+            listLoading={list.isLoading}
+            onClose={closePost}
+            onAuthor={closePost}
+            onTag={(tag) => {
+              navigate(`/library?tag=${encodeURIComponent(tag)}`)
+            }}
+          />
+
+          <Modal
+            open={aliasOpen}
+            onClose={() => {
+              setAliasOpen(false)
+            }}
+            title={t('library.profile.aliasPickTitle')}
+            description={t('library.profile.aliasPickDescription')}
+            footer={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setAliasOpen(false)
+                }}
+              >
+                {t('library.profile.aliasPickCancel')}
+              </Button>
+            }
+          >
+            <div className={styles.aliasPick}>
+              <Input
+                value={aliasPickSearch}
+                onChange={(event) => {
+                  setAliasPickSearch(event.target.value)
+                }}
+                placeholder={t('library.profile.aliasPickPlaceholder')}
+                aria-label={t('library.profile.aliasPickPlaceholder')}
+              />
+              {candidates.isLoading ? (
+                <Skeleton height={120} />
+              ) : mainCandidates.length === 0 ? (
+                <p className="u-xs u-muted">{t('library.profile.aliasPickEmpty')}</p>
+              ) : (
+                <div className={styles.aliasPickList}>
+                  {mainCandidates.map((candidate) => (
+                    <button
+                      key={`${candidate.platform}:${candidate.uid}`}
+                      type="button"
+                      className={styles.aliasPickRow}
+                      disabled={linkAlias.isPending}
+                      onClick={() => {
+                        linkAlias.mutate({
+                          mainUid: candidate.uid,
+                          mainNickname: candidate.nickname,
+                        })
+                      }}
+                    >
+                      <AuthorAvatar
+                        name={candidate.nickname}
+                        url={candidate.avatar_url}
+                        className={styles.aliasPickAvatar}
+                      />
+                      <span className={styles.aliasPickName}>
+                        <strong>{candidate.nickname}</strong>
+                        <span>
+                          {candidate.unique_id ? `@${candidate.unique_id} · ` : ''}
+                          {candidate.posts} {t('library.profile.stats.posts')}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Modal>
         </>
       )}
-
-      <PostDrawer
-        opened={opened}
-        listed={listed}
-        listLoading={list.isLoading}
-        onClose={closePost}
-        onAuthor={closePost}
-        onTag={(tag) => {
-          navigate(`/library?tag=${encodeURIComponent(tag)}`)
-        }}
-      />
     </div>
   )
 }
@@ -331,10 +533,12 @@ export default function AuthorProfile() {
 function PostTile({
   row,
   href,
+  aliasName,
   onOpen,
 }: {
   row: ArchivedRow
   href: string
+  aliasName?: string | null
   onOpen: () => void
 }) {
   const { t } = useTranslation(['console', 'common'])
@@ -370,6 +574,11 @@ function PostTile({
       ) : (
         <span className={styles.tileEmpty}>{t('library.untitled')}</span>
       )}
+      {aliasName ? (
+        <span className={`${styles.tileChip} ${styles.tileAlias}`}>
+          {t('library.profile.aliasChip', { name: aliasName })}
+        </span>
+      ) : null}
       {row.story ? (
         <span className={`${styles.tileChip} ${styles.tileStory}`}>
           {t('library.profile.storyBadge')}

@@ -148,3 +148,75 @@ async def test_story_filter_separates_stories_from_other_posts(client: Any) -> N
 async def test_authors_need_a_session(client: Any) -> None:
     response = await client.get("/api/v1/archive/authors")
     assert response.status_code == 401
+
+
+async def test_an_alias_merges_into_the_main_account(client: Any) -> None:
+    await signed_in(client)
+    await seed_archive()
+
+    linked = await client.post(
+        "/api/v1/archive/authors/douyin/sec_b/alias", json={"main_uid": "sec_a"}
+    )
+    assert linked.status_code == 200, linked.text
+    assert envelope(linked)["data"] == {
+        "platform": "douyin",
+        "alias_uid": "sec_b",
+        "main_uid": "sec_a",
+    }
+
+    listed = envelope(await client.get("/api/v1/archive/authors"))["data"]["items"]
+    main = next(row for row in listed if row["uid"] == "sec_a")
+    alias = next(row for row in listed if row["uid"] == "sec_b")
+    assert main["posts"] == 4  # own 3 plus the alias's one
+    assert [a["uid"] for a in main["aliases"]] == ["sec_b"]
+    assert main["alias_of"] is None
+    assert alias["alias_of"] == {"uid": "sec_a", "nickname": "Author A"}
+    assert alias["posts"] == 1  # its own count, shown on its profile
+
+    merged = envelope(
+        await client.get("/api/v1/archive", params={"platform": "douyin", "author_uid": "sec_a"})
+    )["data"]["items"]
+    assert sorted(row["content_id"] for row in merged) == ["501", "502", "503", "504"]
+
+
+async def test_unlinking_restores_the_side_account(client: Any) -> None:
+    await signed_in(client)
+    await seed_archive()
+    await client.post("/api/v1/archive/authors/douyin/sec_b/alias", json={"main_uid": "sec_a"})
+
+    removed = await client.delete("/api/v1/archive/authors/douyin/sec_b/alias")
+    assert envelope(removed)["data"] == {"removed": True}
+
+    listed = envelope(await client.get("/api/v1/archive/authors"))["data"]["items"]
+    main = next(row for row in listed if row["uid"] == "sec_a")
+    alias = next(row for row in listed if row["uid"] == "sec_b")
+    assert main["posts"] == 3
+    assert main["aliases"] == []
+    assert alias["alias_of"] is None
+
+    again = await client.delete("/api/v1/archive/authors/douyin/sec_b/alias")
+    assert envelope(again)["data"] == {"removed": False}
+
+
+async def test_alias_links_refuse_self_chains_and_strangers(client: Any) -> None:
+    await signed_in(client)
+    await seed_archive()
+
+    itself = await client.post(
+        "/api/v1/archive/authors/douyin/sec_a/alias", json={"main_uid": "sec_a"}
+    )
+    missing = await client.post(
+        "/api/v1/archive/authors/douyin/sec_a/alias", json={"main_uid": "sec_zzz"}
+    )
+    assert itself.status_code == 400
+    assert missing.status_code == 404
+
+    await client.post("/api/v1/archive/authors/douyin/sec_b/alias", json={"main_uid": "sec_a"})
+    duplicate = await client.post(
+        "/api/v1/archive/authors/douyin/sec_b/alias", json={"main_uid": "sec_b"}
+    )
+    chain = await client.post(
+        "/api/v1/archive/authors/douyin/sec_a/alias", json={"main_uid": "sec_b"}
+    )
+    assert duplicate.status_code == 400
+    assert chain.status_code == 400

@@ -153,6 +153,15 @@
   stroke: var(--bg-base);
 }
 
+.authorText {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+}
+
 .authorName {
   max-width: 100%;
   font-size: var(--text-sm);
@@ -163,6 +172,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.aliasNote {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 .moreHint {
@@ -276,6 +294,147 @@
 
 .externalLink:hover {
   text-decoration: underline;
+}
+
+.profileActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.aliasRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.aliasLabel {
+  color: var(--text-muted);
+}
+
+.aliasChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg-base);
+  font-size: var(--text-xs);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.aliasChipLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.aliasChipLink:hover {
+  text-decoration: underline;
+}
+
+.aliasChipPlain {
+  padding: 3px 10px;
+}
+
+.aliasRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.aliasRemove:hover {
+  background: var(--bg-raised);
+  color: var(--text);
+}
+
+.aliasRemove:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.aliasPick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.aliasPickList {
+  display: flex;
+  flex-direction: column;
+  max-height: 340px;
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+}
+
+.aliasPickRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.aliasPickRow:last-child {
+  border-bottom: 0;
+}
+
+.aliasPickRow:hover {
+  background: var(--bg-raised);
+}
+
+.aliasPickRow:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
+}
+
+.aliasPickAvatar {
+  width: 36px;
+  height: 36px;
+  border-width: 0;
+  font-size: 15px;
+  flex: none;
+}
+
+.aliasPickName {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.aliasPickName strong {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aliasPickName span {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 .profileTabs {
@@ -426,7 +585,16 @@
 
 .tileStory {
   top: var(--space-2);
+  right: var(--space-2);
+}
+
+.tileAlias {
+  top: var(--space-2);
   left: var(--space-2);
+  max-width: calc(100% - 2 * var(--space-2));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tileDuration {

@@ -795,6 +795,23 @@ class ArchiveDelete(ContentSelection):
     )
 
 
+class AliasLink(Body):
+    """Link one author as a side account of another.
+
+    Sent to the side account's own URL: the path names the alias, the body
+    names the main account it belongs to.
+    """
+
+    main_uid: str = Field(
+        min_length=1,
+        max_length=256,
+        description=(
+            "The main account's author id (sec_uid for Douyin). The side account "
+            "in the URL is folded into this account's profile and counts."
+        ),
+    )
+
+
 class WatchCreate(Body):
     """Add one target to the schedule.
 

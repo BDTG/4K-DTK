@@ -2524,7 +2524,23 @@
       "emptyTitle": "No posts here yet",
       "emptyDescription": "Nothing of this author has been archived outside stories.",
       "storiesEmptyTitle": "No stories saved",
-      "storiesEmptyDescription": "No active story of this author was captured while it was visible."
+      "storiesEmptyDescription": "No active story of this author was captured while it was visible.",
+      "linkAsAlias": "Link as side account",
+      "aliasPickTitle": "Choose the main account",
+      "aliasPickDescription": "Pick the account this one is a side account of. Its posts are shown on that profile and are not repeated here.",
+      "aliasPickPlaceholder": "Search by name or handle",
+      "aliasPickCancel": "Cancel",
+      "aliasPickEmpty": "No eligible account matches.",
+      "aliasLinked": "Linked as side account of {name}",
+      "aliasLinkFailed": "Could not link the account",
+      "aliasRemoved": "Alias removed",
+      "aliasesLabel": "Aliases:",
+      "unlinkAlias": "Remove alias",
+      "aliasOf": "Alias of {name}",
+      "mergedTitle": "Posts merged into {name}",
+      "mergedDescription": "This is a side account of {name}. Its posts are shown on that profile and are not repeated here.",
+      "openMain": "Open {name}'s profile",
+      "aliasChip": "Alias · {name}"
     }
   },
   "watchlist": {

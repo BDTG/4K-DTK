@@ -31,6 +31,7 @@ from dtk.api.routes import operations
 from dtk.api.routes import transcriptions as transcription_routes
 from dtk.api.routes.openapi import ACCEPTED_RESPONSES, CREATED_RESPONSES, I18N_KEY
 from dtk.api.routes.schemas import (
+    AliasLink,
     ArchiveDelete,
     BackfillRequest,
     CollectionCreate,
@@ -373,6 +374,55 @@ async def list_archive_authors(
         request,
         {"items": items, "cursor": next_cursor, "has_more": bool(next_cursor)},
     )
+
+
+@router.post(
+    "/authors/{platform}/{alias_uid}/alias",
+    summary="Link an author as a side account",
+    openapi_extra={I18N_KEY: "archive_alias_link"},
+)
+async def link_archive_alias(
+    request: Request,
+    body: AliasLink,
+    platform: str = Path(description="douyin or tiktok."),
+    alias_uid: str = Path(max_length=256, description="The side account's author id."),
+    principal: Principal = Depends(enforce_rate_limit),
+) -> Any:
+    """Link one archived author as a side account of a main account.
+
+    The side account keeps its own profile row but says whose side account it
+    is; its posts move under the main account's profile and counts and are not
+    repeated on its own page. Content rows are untouched, so removing the link
+    restores everything. No chains: neither account may already be linked in
+    the other direction.
+    """
+    principal.require(Scope.MEDIA_WRITE, Scope.ADMIN)
+    linked = await archive.link_alias(request.state.db, platform, alias_uid, body.main_uid)
+    await request.state.db.commit()
+    return ok(request, linked)
+
+
+@router.delete(
+    "/authors/{platform}/{alias_uid}/alias",
+    summary="Unlink a side account",
+    openapi_extra={I18N_KEY: "archive_alias_unlink"},
+)
+async def unlink_archive_alias(
+    request: Request,
+    platform: str = Path(description="douyin or tiktok."),
+    alias_uid: str = Path(max_length=256, description="The side account's author id."),
+    principal: Principal = Depends(enforce_rate_limit),
+) -> Any:
+    """Remove one side-account link.
+
+    The author is an ordinary author again and its posts return to its own
+    profile. Unlinking something that is not linked answers `removed: false`
+    rather than an error: the caller wanted the link gone, and it is.
+    """
+    principal.require(Scope.MEDIA_WRITE, Scope.ADMIN)
+    removed = await archive.unlink_alias(request.state.db, platform, alias_uid)
+    await request.state.db.commit()
+    return ok(request, {"removed": removed})
 
 
 @router.get(

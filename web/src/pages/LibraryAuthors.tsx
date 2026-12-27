@@ -44,6 +44,13 @@ export interface ArchiveAuthorSummary {
   stories: number
   latest_post_at: string | null
   latest_story_at: string | null
+  aliases: Array<{
+    uid: string
+    nickname: string
+    unique_id: string | null
+    avatar_url: string | null
+  }>
+  alias_of: { uid: string; nickname: string | null } | null
 }
 
 export interface AuthorsPage {
@@ -281,7 +288,16 @@ export function LibraryAuthors() {
                     />
                   ) : null}
                 </span>
-                <span className={styles.authorName}>{author.nickname}</span>
+                <span className={styles.authorText}>
+                  <span className={styles.authorName}>{author.nickname}</span>
+                  {author.alias_of ? (
+                    <span className={styles.aliasNote}>
+                      {t('library.profile.aliasOf', {
+                        name: author.alias_of.nickname ?? author.alias_of.uid,
+                      })}
+                    </span>
+                  ) : null}
+                </span>
               </Link>
             ))}
           </div>

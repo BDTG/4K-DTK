@@ -70,6 +70,7 @@ TABLES = (
     "settings_version",
     "users",
     "story_devices",
+    "author_aliases",
 )
 
 
