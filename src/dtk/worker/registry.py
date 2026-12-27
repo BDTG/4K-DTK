@@ -528,15 +528,38 @@ class EndpointDefinition:
                 return adapter.parse_content(payload, fetched_at=when)
             case Capability.AUTHOR_PROFILE:
                 return adapter.parse_author(payload)
-            case (
-                Capability.AUTHOR_POSTS
-                | Capability.AUTHOR_LIKES
-                | Capability.AUTHOR_REPOSTS
-                | Capability.MIX_POSTS
-            ):
-                # All four are a page of posts in the platform's own list
-                # envelope - `aweme_list`/`max_cursor` on Douyin, `itemList`/
-                # `cursor` on TikTok - so one parser answers for all of them.
+            case Capability.AUTHOR_POSTS:
+                # A page of the author's own posts. Douyin fills the last slots
+                # of a page with recommended posts of other authors (measured
+                # 2026-12-25: a 20-item page for one author carried 4 items of
+                # 4 other authors), and the parser used to keep every item, so
+                # a backfill archived and downloaded strangers under their own
+                # names. Keep only the author whose page was asked for.
+                page = adapter.parse_author_posts(payload, fetched_at=when)
+                wanted = canonical.get(AUTHOR_ID)
+                if wanted is None:
+                    return page
+                author_id = str(wanted)
+                kept = [
+                    item
+                    for item in page.items
+                    if item.author is not None and item.author.uid == author_id
+                ]
+                dropped = len(page.items) - len(kept)
+                if dropped:
+                    log.warning(
+                        "registry.author_posts.foreign_items_dropped",
+                        endpoint=self.name,
+                        author_id=author_id,
+                        dropped=dropped,
+                    )
+                    return page.model_copy(update={"items": kept})
+                return page
+            case Capability.AUTHOR_LIKES | Capability.AUTHOR_REPOSTS | Capability.MIX_POSTS:
+                # Still a page of posts in the platform's own list envelope -
+                # `aweme_list`/`max_cursor` on Douyin, `itemList`/`cursor` on
+                # TikTok - but not necessarily the named author's own work
+                # (a like is someone else's post), so no author filter here.
                 return adapter.parse_author_posts(payload, fetched_at=when)
             case Capability.AUTHOR_FOLLOWERS | Capability.AUTHOR_FOLLOWING:
                 # One endpoint answers both, selected by a `scene` parameter, so
