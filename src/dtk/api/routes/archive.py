@@ -164,6 +164,9 @@ def _row(
             "script": content.script,
         },
         "availability": content.availability,
+        # A Douyin story archived through the app-only story API; False
+        # and NULL both mean "not a story" to a reader.
+        "story": bool(content.is_story),
         "first_seen_at": content.first_seen_at.isoformat(),
         "last_seen_at": content.last_seen_at.isoformat(),
     }

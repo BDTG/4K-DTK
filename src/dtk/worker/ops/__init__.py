@@ -111,6 +111,7 @@ OperationHandler = Callable[
 def _handlers() -> Mapping[str, OperationHandler]:
     """The dispatch table, imported lazily to keep the import graph shallow."""
     from dtk.worker.ops import (
+        archive_stories,
         archive_sweep,
         backup,
         diagnose,
@@ -138,6 +139,7 @@ def _handlers() -> Mapping[str, OperationHandler]:
             "media.transcribe": media_transcribe.run,
             "archive.availability": archive_sweep.run,
             "archive.backfill": archive_sweep.backfill,
+            "archive.stories": archive_stories.run,
         }
     )
 
@@ -159,6 +161,7 @@ ENDPOINTS: Final[frozenset[str]] = frozenset(
         "media.transcribe",
         "archive.availability",
         "archive.backfill",
+        "archive.stories",
     }
 )
 

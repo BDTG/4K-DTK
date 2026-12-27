@@ -82,6 +82,8 @@ interface ArchivedRow {
     script: string
   }
   availability: string
+  /** A Douyin 24h story archived through the app-only story API. */
+  story: boolean
   first_seen_at: string
   last_seen_at: string
   /**
@@ -1750,6 +1752,11 @@ function CoverCard({
           <span className={styles.thumbEmpty}>{t('library.card.noCover')}</span>
         )}
         <span className={styles.badges}>
+          {row.story ? (
+            <span className={styles.chip} title={t('library.card.storyHint')}>
+              {t('library.card.story')}
+            </span>
+          ) : null}
           <span className={styles.chip}>
             {row.duration_ms ? formatters.duration(row.duration_ms) : row.kind}
           </span>

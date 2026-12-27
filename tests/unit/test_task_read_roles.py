@@ -64,6 +64,7 @@ def test_every_maintenance_job_is_placed() -> None:
         Maintenance.MEDIA_TRANSCRIBE,
         Maintenance.ARCHIVE_AVAILABILITY,
         Maintenance.ARCHIVE_BACKFILL,
+        Maintenance.ARCHIVE_STORIES,
     }
     for job in Maintenance:
         if job not in placed:

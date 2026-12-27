@@ -627,6 +627,18 @@ RUNTIME_SETTINGS: dict[str, SettingSpec] = {
             "post of theirs that is not on disk yet. Turned off, the watchlist "
             "only records metadata and snapshots.",
         ),
+        SettingSpec(
+            "watchlist.scan_stories",
+            False,
+            Scope.RUNTIME,
+            bool,
+            "After a watched Douyin author is collected, also scan their 24-hour "
+            "stories through the app-only story API. One signed mobile "
+            "request per author per run, and it needs an authenticated Douyin "
+            "identity: the story list answers an anonymous call with an invalid "
+            "parameter error. New stories are archived with their media queued "
+            "for download when watchlist.download_media is on.",
+        ),
         # --- media downloads ---------------------------------------------------
         # The one part of this system that writes large files to a disk on its
         # own initiative, so both of its limits are settings rather than

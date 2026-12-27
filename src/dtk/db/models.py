@@ -499,6 +499,29 @@ class IdentityEvent(Base):
         return _repr("IdentityEvent", identity_id=self.identity_id, event=self.event)
 
 
+class StoryDevice(Base):
+    """A registered Douyin app device, reused for the mobile (story) API.
+
+    The app endpoints want a device_id/install_id the platform has actually
+    issued; randomly invented pairs get an empty body rather than an error.
+    One row per platform is enough: the device is only there so the signed
+    request looks like one app install, and the login rides on the identity's
+    cookie, not on the device.
+    """
+
+    __tablename__ = "story_devices"
+
+    platform: Mapped[str] = mapped_column(Text, primary_key=True)
+    device_id: Mapped[str] = mapped_column(Text)
+    iid: Mapped[str] = mapped_column(Text)
+    cdid: Mapped[str] = mapped_column(Text)
+    openudid: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    def __repr__(self) -> str:
+        return _repr("StoryDevice", platform=self.platform)
+
+
 class ArchivedAuthor(Base):
     """One author's current state, upserted every time we parse them.
 
@@ -526,6 +549,11 @@ class ArchivedAuthor(Base):
     following_count: Mapped[int | None] = mapped_column(BigInteger, nullable=True, default=None)
     content_count: Mapped[int | None] = mapped_column(BigInteger, nullable=True, default=None)
     total_digg: Mapped[int | None] = mapped_column(BigInteger, nullable=True, default=None)
+    #: The platform's numeric account id, when something needed it: Douyin's
+    #: app-only story list keys on ``to_uid`` (the number), while everything
+    #: else in the archive is keyed on the stable ``sec_uid``. Filled the
+    #: first time the story scan resolves it; NULL means never resolved.
+    numeric_uid: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
     #: Kept only when `archive.store_raw` is on. Off by default: the parsers fill
     #: `raw` on every object, and doc 18 measured what storing all of it costs.
     #:
@@ -599,6 +627,12 @@ class ArchivedContent(Base):
     media: Mapped[dict[str, Any] | None] = mapped_column(
         JSONB(none_as_null=True), nullable=True, default=None
     )
+    #: True for a Douyin 24h story archived through the app-only story
+    #: endpoints. NULL is "not known to be one": the ordinary archive writes
+    #: never choose a value for this column, and the upsert keeps an existing
+    #: True when a story is seen again by an ordinary path. Stories are
+    #: otherwise ordinary content rows - same media manifest, same download.
+    is_story: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=None)
 
     # --- derived on write, recomputable ---------------------------------
     #: portrait | landscape | square | unknown
@@ -981,6 +1015,7 @@ TABLE_NAMES: Final[tuple[str, ...]] = (
     "watchlist",
     "collections",
     "collection_items",
+    "story_devices",
 )
 
 #: Values the corresponding text columns accept, kept beside the models so a
@@ -1016,6 +1051,7 @@ __all__ = [
     "RequestLog",
     "Setting",
     "SettingsVersion",
+    "StoryDevice",
     "Task",
     "User",
     "WatchlistEntry",

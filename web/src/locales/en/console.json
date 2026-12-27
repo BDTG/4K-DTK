@@ -2433,7 +2433,9 @@
     },
     "card": {
       "noCover": "No cover stored",
-      "savedHint": "Stored on this instance's disk"
+      "savedHint": "Stored on this instance's disk",
+      "story": "Story",
+      "storyHint": "A Douyin 24-hour story, captured through the app API before it expires"
     },
     "storeAgain": "Saved · fetch again",
     "storedHint": "Already on this instance's disk, {size}. Fetching again replaces it with a fresh copy.",

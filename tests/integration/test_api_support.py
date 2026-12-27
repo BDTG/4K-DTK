@@ -69,6 +69,7 @@ TABLES = (
     "settings",
     "settings_version",
     "users",
+    "story_devices",
 )
 
 

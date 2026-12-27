@@ -165,7 +165,8 @@
         "min_interval_seconds": "Shortest interval any watched target may be given. A target collected every few seconds does not produce a better time series - it spends the whole identity pool on one author and starves everything else.",
         "default_interval_seconds": "Interval a newly watched target gets when none is specified.",
         "batch_size": "How many due entries one tick may queue. The rest stay due and go on the next tick, so a large watchlist is spread over minutes rather than landing all at once in front of whoever is using the API.",
-        "download_media": "After a watched author is collected, download the media of every post of theirs that is not on disk yet, so a post they delete is still here. Off, the watchlist only records metadata and snapshots."
+        "download_media": "After a watched author is collected, download the media of every post of theirs that is not on disk yet, so a post they delete is still here. Off, the watchlist only records metadata and snapshots.",
+        "scan_stories": "After each watched Douyin author is collected, also scan their 24-hour stories through the app-only story API. One signed mobile request per author per run, requiring an authenticated Douyin identity. New stories are archived and, with watchlist.download_media on, downloaded."
       },
       "archive.recheck_after_days": "How old a post's last existence check may be before it is checked again. This is what makes \"which of the things I saved are gone\" answerable at all - without it, a post deleted the day after it was archived stays marked live forever. 0 turns rechecking off.",
       "archive.recheck_batch": "How many posts one recheck pass verifies. Each is a real request through the identity pool, so this is the knob that decides what the answer costs.",

@@ -2433,7 +2433,9 @@
     },
     "card": {
       "noCover": "没有封面",
-      "savedHint": "已存在本实例磁盘上"
+      "savedHint": "已存在本实例磁盘上",
+      "story": "日常",
+      "storyHint": "抖音 24 小时日常，经由 App 接口在其消失前保存"
     },
     "storeAgain": "已保存 · 重新抓取",
     "storedHint": "已经在本实例磁盘上，{size}。重新抓取会用新的一份替换它。",

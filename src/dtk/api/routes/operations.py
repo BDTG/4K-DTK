@@ -119,6 +119,11 @@ class Maintenance(StrEnum):
     #: Walk one author's history past the first page. Operator-triggered and
     #: genuinely rare, unlike a download.
     ARCHIVE_BACKFILL = "archive.backfill"
+    #: Scan one Douyin author's 24-hour stories through the app API. Queued by
+    #: the watcher after a watched author's run, like a download it spends an
+    #: identity (the logged-in one's cookie), so it stays under the queue
+    #: ceiling rather than the operator-triggered ceiling.
+    ARCHIVE_STORIES = "archive.stories"
 
 
 def endpoint_name(platform: Platform, operation: Operation) -> str:
@@ -214,6 +219,7 @@ def scopes_for_task(endpoint: str) -> tuple[Scope, ...]:
     if endpoint in (
         Maintenance.ARCHIVE_AVAILABILITY.value,
         Maintenance.ARCHIVE_BACKFILL.value,
+        Maintenance.ARCHIVE_STORIES.value,
     ):
         return (*_READ_ANY_PLATFORM, Scope.ARCHIVE_READ)
     if endpoint in {member.value for member in Maintenance}:
@@ -363,6 +369,7 @@ _QUEUED_LIKE_READS: Final[frozenset[Maintenance]] = frozenset(
         Maintenance.MEDIA_TRANSCRIBE,
         Maintenance.ARCHIVE_AVAILABILITY,
         Maintenance.ARCHIVE_BACKFILL,
+        Maintenance.ARCHIVE_STORIES,
     }
 )
 _OPERATOR_TRIGGERED: Final[frozenset[str]] = frozenset(

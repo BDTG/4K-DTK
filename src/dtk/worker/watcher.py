@@ -265,6 +265,24 @@ class Watcher:
 
         for platform, author_id in finished_authors:
             await self._start_missing_downloads(report, config, platform, author_id)
+            if bool(config.get("watchlist.scan_stories")) and platform == Platform.DOUYIN.value:
+                # Stories are invisible to the web feed this run read; the app
+                # story list is a second, small request per author, queued as
+                # its own task because it needs the logged-in identity's cookie
+                # and the app device that a worker operation owns.
+                try:
+                    await tasks.submit_now(
+                        "archive.stories", {"platform": platform, "author_id": author_id}
+                    )
+                except Exception as exc:
+                    message = f"stories: {type(exc).__name__}: {exc}"[:200]
+                    report.errors.append(message)
+                    log.warning(
+                        "worker.watchlist.story_submit_failed",
+                        platform=platform,
+                        author_id=author_id,
+                        error=message,
+                    )
 
     async def _start_missing_downloads(
         self, report: WatcherReport, config: Any, platform: str, author_id: str

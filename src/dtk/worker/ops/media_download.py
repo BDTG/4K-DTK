@@ -238,6 +238,14 @@ async def _content(
         return await _reparse(deps, session, download)
     max_age = int(config.get("media.mirror_max_age_seconds"))
     bound = Platform(download.platform) in planner.BOUND_COOKIES
+    if getattr(row, "is_story", None):
+        # An app-only story: the web detail endpoint answers aweme_detail: null
+        # with story_25_filter, so a re-parse can only burn an identity and log
+        # a failure. Its links were resolved when the story was archived and
+        # are fresh for the download queued right after; once they expire the
+        # download fails honestly. A story also outlives its own 24 hours, so
+        # there is no later re-parse to wait for anyway.
+        return _Source(row)
     if not bound and not downloads.mirrors_are_stale(row, max_age_seconds=max_age):
         return _Source(row)
 

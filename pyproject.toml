@@ -24,6 +24,7 @@ dependencies = [
     "rich>=13.7",
     "mcp>=2.3.0",
     "python-multipart>=0.0.34",
+    "signerpy>=0.12.0",
 ]
 
 [project.optional-dependencies]
