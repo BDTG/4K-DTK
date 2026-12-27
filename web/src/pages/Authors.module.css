@@ -323,15 +323,20 @@
 
 /* Portrait tiles                                                             */
 
+/* Fluid, not a fixed three columns: the console's content column is 1440px
+ * wide, and a 960px cap left a whole empty column on the right. auto-fill
+ * gives four tracks at that width (three around 1000px) and stretches them to
+ * the full column, so there is never dead space beside the grid. Phones keep
+ * the platforms' own three-across portrait grid. */
 .tileGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
   gap: var(--space-3);
-  max-width: 960px;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .tileGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-2);
   }
 }
@@ -432,7 +437,6 @@
 .loadMoreRow {
   display: flex;
   justify-content: center;
-  max-width: 960px;
 }
 
 @media (max-width: 640px) {
