@@ -62,7 +62,7 @@ interface ArchivedAuthor {
   nickname: string | null
 }
 
-interface ArchivedRow {
+export interface ArchivedRow {
   platform: string
   content_id: string
   kind: string
@@ -263,7 +263,7 @@ function filterPatch(next: Filters): Record<string, string | null> {
 }
 
 /** The post a URL opens: `post=platform:id` from this page, or a C4 link. */
-function openedFrom(params: URLSearchParams): { platform: string; content_id: string } | null {
+export function openedFrom(params: URLSearchParams): { platform: string; content_id: string } | null {
   const post = params.get('post')
   if (post && post.includes(':')) return refOf(post)
   const contentId = params.get('content_id')
@@ -321,7 +321,7 @@ const MENUS: ReadonlyArray<{
 ]
 
 /** The key a selected post is held under. Neither half is unique on its own. */
-function keyOf(row: { platform: string; content_id: string }): string {
+export function keyOf(row: { platform: string; content_id: string }): string {
   return `${row.platform}:${row.content_id}`
 }
 
@@ -1854,7 +1854,7 @@ function saveNdjson(rows: string, filename: string): void {
  * - and the naming policy stays in one place, in dtk.media.plan, where curl
  * and every other client gets it too.
  */
-function exportFile(url: string): void {
+export function exportFile(url: string): void {
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = ''
@@ -1863,7 +1863,7 @@ function exportFile(url: string): void {
   anchor.remove()
 }
 
-function Detail({
+export function Detail({
   row,
   onAuthor,
   onTag,

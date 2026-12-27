@@ -1,18 +1,21 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'wouter'
+import { Link, useLocation, useParams, useSearchParams } from 'wouter'
 
 import { Button, Card, EmptyState, ErrorState, Skeleton } from '@/components'
 import { useApiQuery, useFormatters } from '@/hooks'
 import { apiGet } from '@/lib/api'
+import { patchParams } from '@/lib/contentLinks'
 import { paths } from '@/lib/endpoints'
 
+import { openedFrom, keyOf, type ArchivedRow } from './Library'
 import {
   AUTHOR_PAGE_LIMIT,
   AuthorAvatar,
   VerifiedBadge,
   type AuthorsPage,
 } from './LibraryAuthors'
+import { PostDrawer } from './PostDrawer'
 import styles from './Authors.module.css'
 
 /**
@@ -25,18 +28,8 @@ import styles from './Authors.module.css'
  * drawer is the same one every other link in the console opens.
  */
 
-interface AuthorPostRow {
-  platform: string
-  content_id: string
-  kind: string
-  title: string
-  cover_url: string | null
-  duration_ms: number | null
-  story: boolean
-}
-
 interface AuthorPostsPage {
-  items: AuthorPostRow[]
+  items: ArchivedRow[]
   cursor: string | null
   has_more: boolean
 }
@@ -45,7 +38,7 @@ type ProfileTab = 'posts' | 'stories'
 
 interface ExtraPages {
   key: string
-  rows: AuthorPostRow[]
+  rows: ArchivedRow[]
   /** undefined: only the first page has been asked for so far. */
   cursor: string | null | undefined
   loading: boolean
@@ -63,7 +56,10 @@ const NO_EXTRA: ExtraPages = {
 export default function AuthorProfile() {
   const { t } = useTranslation(['console', 'common'])
   const { platform, uid } = useParams<{ platform: string; uid: string }>()
+  const [params, setParams] = useSearchParams()
+  const [location, navigate] = useLocation()
   const [tab, setTab] = useState<ProfileTab>('posts')
+  const opened = openedFrom(params)
 
   const scopeKey = `${platform}|${uid}|${tab}`
   const [extra, setExtra] = useState<ExtraPages>(NO_EXTRA)
@@ -92,6 +88,16 @@ export default function AuthorProfile() {
   const cursor = current.cursor !== undefined ? current.cursor : (list.data?.cursor ?? null)
   const hasMore =
     current.cursor !== undefined ? current.cursor !== null : Boolean(list.data?.has_more)
+
+  const listed = opened ? (rows.find((row) => keyOf(row) === keyOf(opened)) ?? null) : null
+
+  const closePost = () => {
+    setParams((prev) => patchParams(prev, { post: null }), { replace: true })
+  }
+
+  const openPost = (row: ArchivedRow) => {
+    setParams((prev) => patchParams(prev, { post: keyOf(row) }))
+  }
 
   async function loadMore() {
     if (!cursor || current.loading) return
@@ -275,7 +281,14 @@ export default function AuthorProfile() {
             <>
               <div className={styles.tileGrid}>
                 {rows.map((row) => (
-                  <PostTile key={`${row.platform}:${row.content_id}`} row={row} />
+                  <PostTile
+                    key={`${row.platform}:${row.content_id}`}
+                    row={row}
+                    href={`${location}?post=${encodeURIComponent(keyOf(row))}`}
+                    onOpen={() => {
+                      openPost(row)
+                    }}
+                  />
                 ))}
               </div>
               {hasMore && !current.error ? (
@@ -300,11 +313,30 @@ export default function AuthorProfile() {
           )}
         </>
       )}
+
+      <PostDrawer
+        opened={opened}
+        listed={listed}
+        listLoading={list.isLoading}
+        onClose={closePost}
+        onAuthor={closePost}
+        onTag={(tag) => {
+          navigate(`/library?tag=${encodeURIComponent(tag)}`)
+        }}
+      />
     </div>
   )
 }
 
-function PostTile({ row }: { row: AuthorPostRow }) {
+function PostTile({
+  row,
+  href,
+  onOpen,
+}: {
+  row: ArchivedRow
+  href: string
+  onOpen: () => void
+}) {
   const { t } = useTranslation(['console', 'common'])
   const formatters = useFormatters()
   const [broken, setBroken] = useState(false)
@@ -312,10 +344,18 @@ function PostTile({ row }: { row: AuthorPostRow }) {
   const caption = row.title || t('library.untitled')
 
   return (
-    <Link
-      href={`/library?platform=${encodeURIComponent(row.platform)}&content_id=${encodeURIComponent(row.content_id)}`}
+    <a
+      href={href}
       className={styles.tile}
       title={caption}
+      onClick={(event) => {
+        // Leave ctrl/cmd/middle clicks to the browser; plain clicks open the
+        // drawer in place so the profile (and the Authors tab) stays put.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+          return
+        event.preventDefault()
+        onOpen()
+      }}
     >
       {cover ? (
         <img
@@ -341,7 +381,7 @@ function PostTile({ row }: { row: AuthorPostRow }) {
       <span className={styles.tileShade}>
         <span className={styles.tileTitle}>{caption}</span>
       </span>
-    </Link>
+    </a>
   )
 }
 
