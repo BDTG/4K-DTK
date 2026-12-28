@@ -2543,7 +2543,9 @@
       "aliasChip": "Alias · {name}",
       "addToWatchlist": "Add to watchlist",
       "inWatchlist": "In watchlist",
-      "watchAddFailed": "Could not add to watchlist"
+      "watchAddFailed": "Could not add to watchlist",
+      "fetchAll": "Fetch all posts",
+      "fetchAllHint": "Walk this author's posts past the first page and archive every one, up to 20 pages."
     }
   },
   "watchlist": {

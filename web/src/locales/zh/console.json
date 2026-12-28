@@ -2543,7 +2543,9 @@
       "aliasChip": "小号 · {name}",
       "addToWatchlist": "加入监控",
       "inWatchlist": "已在监控",
-      "watchAddFailed": "无法加入监控"
+      "watchAddFailed": "无法加入监控",
+      "fetchAll": "获取全部作品",
+      "fetchAllHint": "翻过第一页，最多回溯 20 页，把这位作者的历史作品全部归档。"
     }
   },
   "watchlist": {

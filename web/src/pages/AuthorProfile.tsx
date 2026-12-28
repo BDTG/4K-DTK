@@ -162,6 +162,25 @@ export default function AuthorProfile() {
     },
   )
 
+  const backfillAll = useApiMutation<{ task_id?: string }, void>(
+    () =>
+      apiPost(
+        paths.archive.backfill,
+        { platform, author_id: uid, pages: 20 },
+        { awaitTask: false },
+      ),
+    {
+      onSuccess: () => {
+        toast.success(t('library.toast.backfillStarted'), {
+          description: author?.nickname || uid,
+        })
+      },
+      onError: (error) => {
+        toast.apiError(error)
+      },
+    },
+  )
+
   // --- alias linking -------------------------------------------------------
   const [aliasOpen, setAliasOpen] = useState(false)
   const [aliasPickSearch, setAliasPickSearch] = useState('')
@@ -359,6 +378,19 @@ export default function AuthorProfile() {
                   >
                     {t('library.profile.openOn', { platform: author.platform })}
                   </a>
+                ) : null}
+                {platform === 'douyin' ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={backfillAll.isPending}
+                    title={t('library.profile.fetchAllHint')}
+                    onClick={() => {
+                      backfillAll.mutate()
+                    }}
+                  >
+                    {t('library.profile.fetchAll')}
+                  </Button>
                 ) : null}
                 {canWatch ? (
                   watchedEntry ? (
