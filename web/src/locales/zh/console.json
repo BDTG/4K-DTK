@@ -2540,7 +2540,10 @@
       "mergedTitle": "作品已合并到 {name}",
       "mergedDescription": "这是 {name} 的小号，作品显示在主账号主页，不再在本页重复。",
       "openMain": "打开 {name} 的主页",
-      "aliasChip": "小号 · {name}"
+      "aliasChip": "小号 · {name}",
+      "addToWatchlist": "加入监控",
+      "inWatchlist": "已在监控",
+      "watchAddFailed": "无法加入监控"
     }
   },
   "watchlist": {

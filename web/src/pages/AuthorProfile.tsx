@@ -12,10 +12,11 @@ import {
   Skeleton,
   useToast,
 } from '@/components'
-import { useApiMutation, useApiQuery, useFormatters, useInvalidate } from '@/hooks'
+import { useApiMutation, useApiQuery, useFormatters, useInvalidate, useSession } from '@/hooks'
 import { apiDelete, apiGet, apiPost } from '@/lib/api'
 import { patchParams } from '@/lib/contentLinks'
 import { paths } from '@/lib/endpoints'
+import { atLeast } from '@/lib/roles'
 
 import { openedFrom, keyOf, type ArchivedRow } from './Library'
 import {
@@ -53,6 +54,13 @@ interface ExtraPages {
   loading: boolean
   error: unknown
 }
+
+interface WatchlistPage {
+  items: { id: string; platform: string; kind: string; target_id: string }[]
+}
+
+/** Shares the cache key with the Watchlist page. */
+const WATCHLIST_KEY = ['admin', 'watchlist'] as const
 
 const NO_EXTRA: ExtraPages = {
   key: '',
@@ -116,6 +124,43 @@ export default function AuthorProfile() {
   const openPost = (row: ArchivedRow) => {
     setParams((prev) => patchParams(prev, { post: keyOf(row) }))
   }
+
+  // --- watchlist ------------------------------------------------------------
+  const session = useSession()
+  const canManageWatchlist = atLeast(session.data?.role, 'operator')
+  // Only Douyin profiles carry the sec_user_id the watchlist keys an author
+  // by; TikTok archive rows are keyed by numeric id instead.
+  const canWatch = canManageWatchlist && platform === 'douyin'
+  const watchlistQuery = useApiQuery<WatchlistPage>({
+    key: WATCHLIST_KEY,
+    path: paths.watchlist.list,
+    enabled: canWatch && Boolean(author),
+  })
+  const watchedEntry = (watchlistQuery.data?.items ?? []).find(
+    (row) => row.platform === platform && row.kind === 'author' && row.target_id === uid,
+  )
+
+  const addToWatchlist = useApiMutation<unknown, void>(
+    () =>
+      apiPost(paths.watchlist.create, {
+        platform,
+        kind: 'author',
+        target_id: uid,
+        label: author?.nickname ?? undefined,
+      }),
+    {
+      onSuccess: () => {
+        void invalidate(WATCHLIST_KEY)
+        toast.success(t('watchlist.toast.added'))
+      },
+      onError: (error) => {
+        // A duplicate (the target was added in another tab) is fixed by
+        // refreshing the list so the button flips to its watched state.
+        void watchlistQuery.refetch()
+        toast.apiError(error, t('library.profile.watchAddFailed'))
+      },
+    },
+  )
 
   // --- alias linking -------------------------------------------------------
   const [aliasOpen, setAliasOpen] = useState(false)
@@ -314,6 +359,24 @@ export default function AuthorProfile() {
                   >
                     {t('library.profile.openOn', { platform: author.platform })}
                   </a>
+                ) : null}
+                {canWatch ? (
+                  watchedEntry ? (
+                    <Link href="/watchlist" className={styles.watchLink}>
+                      {t('library.profile.inWatchlist')}
+                    </Link>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={addToWatchlist.isPending}
+                      onClick={() => {
+                        addToWatchlist.mutate()
+                      }}
+                    >
+                      {t('library.profile.addToWatchlist')}
+                    </Button>
+                  )
                 ) : null}
                 {!aliasOf ? (
                   <Button

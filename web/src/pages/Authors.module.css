@@ -303,6 +303,22 @@
   gap: var(--space-2) var(--space-4);
 }
 
+.watchLink {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--foreground);
+  text-decoration: none;
+}
+
+.watchLink:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .aliasRow {
   display: flex;
   align-items: center;

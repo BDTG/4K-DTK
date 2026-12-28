@@ -2540,7 +2540,10 @@
       "mergedTitle": "Posts merged into {name}",
       "mergedDescription": "This is a side account of {name}. Its posts are shown on that profile and are not repeated here.",
       "openMain": "Open {name}'s profile",
-      "aliasChip": "Alias · {name}"
+      "aliasChip": "Alias · {name}",
+      "addToWatchlist": "Add to watchlist",
+      "inWatchlist": "In watchlist",
+      "watchAddFailed": "Could not add to watchlist"
     }
   },
   "watchlist": {
