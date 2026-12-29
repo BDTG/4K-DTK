@@ -1903,6 +1903,8 @@ export function Detail({
         ...(row.stored.cover ? [row.stored.cover] : []),
       ]
     : []
+  const storedImages = row.stored?.images ?? []
+  const storedDownloadId = row.stored?.download_id ?? ''
 
   // The author is a filter in its own row below the facts, not a fact.
   const facts: Array<[string, string]> = [
@@ -1943,8 +1945,28 @@ export function Detail({
     <div className="u-stack">
       {video ? (
         <video className={styles.player} src={video} poster={poster} controls preload="metadata" />
-      ) : row.stored ? (
+      ) : row.stored && storedImages.length === 0 ? (
         <p className="u-xs u-muted">{t('library.detail.savedNoVideo')}</p>
+      ) : null}
+
+      {storedImages.length > 0 ? (
+        <div className={styles.gallery}>
+          {storedImages.map((file) => {
+            const href = `${paths.downloads.file(storedDownloadId, file)}?inline=1`
+            return (
+              <a
+                key={file}
+                className={styles.galleryItem}
+                href={href}
+                target="_blank"
+                rel="noreferrer noopener"
+                title={file}
+              >
+                <img src={href} alt={row.title || file} loading="lazy" />
+              </a>
+            )
+          })}
+        </div>
       ) : null}
 
       {/* A video only. The transcriber reads the file stored here, never the

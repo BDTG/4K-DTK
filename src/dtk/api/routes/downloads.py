@@ -580,6 +580,7 @@ async def get_file(
     request: Request,
     download_id: uuid.UUID = DOWNLOAD_ID,
     name: str = Path(description="The file's name, exactly as the download record lists it."),
+    inline: bool = False,
     principal: Principal = Depends(enforce_media_rate_limit),
 ) -> Any:
     """Serve one file this instance has already stored, to a browser.
@@ -601,11 +602,15 @@ async def get_file(
 
     - `download_id` - the record, from `GET /downloads`.
     - `name` - one of the names in that record's `files`.
+    - `inline` - serve the bytes with `Content-Disposition: inline` so an
+      `<img>`/`<video>` preview or a new tab renders the file instead of
+      downloading it. Default remains an attachment.
 
     **Returns**
 
     The file, with the content type the downloader recorded for it and a
-    Content-Disposition that makes a browser save rather than render it.
+    Content-Disposition that makes a browser save rather than render it,
+    unless `inline` is set.
     """
     principal.require(Scope.MEDIA_READ)
     row = await downloads.get(request.state.db, download_id)
@@ -651,6 +656,7 @@ async def get_file(
         target,
         media_type=str(entry.get("content_type") or "application/octet-stream"),
         filename=plan.export_name(str(row.platform), str(row.content_id), name),
+        content_disposition_type="inline" if inline else "attachment",
     )
 
 

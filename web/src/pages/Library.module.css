@@ -502,3 +502,34 @@
 .exports a:hover {
   text-decoration: underline;
 }
+
+/*
+ * Inline preview of an image album's stored slides.
+ *
+ * Stored image slots are read from /downloads/{id}/files/{name}?inline=1
+ * (Content-Disposition: inline), so a slide renders inside the detail drawer
+ * instead of only offering an attachment link. Clicking opens the full image
+ * in a new tab; the export links below remain for saving the originals.
+ */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.galleryItem {
+  display: block;
+  aspect-ratio: 3 / 4;
+  max-height: 300px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+}
+
+.galleryItem img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
