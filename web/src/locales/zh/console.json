@@ -2512,6 +2512,8 @@
       },
       "stats": {
         "posts": "作品",
+        "postsSavedTotal": "已存 / 总数",
+        "postsSaved": "已存",
         "stories": "日常",
         "followers": "粉丝",
         "likes": "获赞"

@@ -2512,6 +2512,8 @@
       },
       "stats": {
         "posts": "posts",
+        "postsSavedTotal": "saved / total",
+        "postsSaved": "saved",
         "stories": "stories",
         "followers": "followers",
         "likes": "likes"

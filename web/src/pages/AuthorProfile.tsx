@@ -343,8 +343,14 @@ export default function AuthorProfile() {
 
               <div className={styles.stats}>
                 <span className={styles.stat}>
-                  <strong>{compactCount(author.posts)}</strong>
-                  {t('library.profile.stats.posts')}
+                  <strong>
+                    {author.content_count !== null && author.content_count > author.posts
+                      ? `${compactCount(author.posts)} / ${compactCount(author.content_count)}`
+                      : compactCount(author.posts)}
+                  </strong>
+                  {author.content_count !== null
+                    ? t('library.profile.stats.postsSavedTotal')
+                    : t('library.profile.stats.postsSaved')}
                 </span>
                 <span className={styles.stat}>
                   <strong>{compactCount(author.stories)}</strong>
@@ -458,7 +464,11 @@ export default function AuthorProfile() {
                   }}
                 >
                   {t('library.profile.tab.posts')}
-                  <span className={styles.tabCount}>{author.posts}</span>
+                  <span className={styles.tabCount}>
+                    {author.content_count !== null && author.content_count > author.posts
+                      ? `${author.posts} / ${author.content_count}`
+                      : author.posts}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -610,7 +620,10 @@ export default function AuthorProfile() {
                         <strong>{candidate.nickname}</strong>
                         <span>
                           {candidate.unique_id ? `@${candidate.unique_id} · ` : ''}
-                          {candidate.posts} {t('library.profile.stats.posts')}
+                          {candidate.content_count !== null && candidate.content_count > candidate.posts
+                            ? `${candidate.posts}/${candidate.content_count}`
+                            : candidate.posts}{' '}
+                          {t('library.profile.stats.posts')}
                         </span>
                       </span>
                     </button>
