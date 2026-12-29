@@ -56,6 +56,10 @@ IMAGE_ACCEPT: Final[tuple[str, ...]] = ("image/",)
 #: file on the operator's disk.
 VIDEO_EXTENSIONS: Final[frozenset[str]] = frozenset({"mp4", "mov", "webm", "m4v"})
 IMAGE_EXTENSIONS: Final[frozenset[str]] = frozenset({"jpg", "jpeg", "png", "webp", "heic", "gif"})
+#: Formats every browser, Android Coil and desktop image viewer can decode.
+#: Douyin story albums list a .heic mirror beside a .jpeg one; storing HEIC
+#: leaves the console and the Android app with an image they cannot render.
+WEB_IMAGE_EXTENSIONS: Final[frozenset[str]] = frozenset({"jpg", "jpeg", "png", "webp", "gif"})
 
 #: The origin each platform's CDNs expect to see on a media request.
 REFERER: Final[dict[Platform, str]] = {
@@ -331,6 +335,12 @@ def build(
                 if not mirrors:
                     continue
                 if kind == "image":
+                    web_mirrors = [
+                        url for url in mirrors
+                        if _extension(url, IMAGE_EXTENSIONS, "") in WEB_IMAGE_EXTENSIONS
+                    ]
+                    if web_mirrors:
+                        mirrors = web_mirrors + [url for url in mirrors if url not in web_mirrors]
                     extension = _extension(mirrors[0], IMAGE_EXTENSIONS, "jpg")
                     accept = IMAGE_ACCEPT
                 else:
