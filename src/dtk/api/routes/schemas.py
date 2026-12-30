@@ -697,7 +697,7 @@ class BackfillRequest(Body):
     pages: int = Field(
         default=5,
         ge=1,
-        le=20,
+        le=50,
         description="How many pages of their posts to walk. Each page is one upstream request.",
     )
 

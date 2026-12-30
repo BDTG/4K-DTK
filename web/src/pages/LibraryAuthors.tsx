@@ -39,6 +39,7 @@ export interface ArchiveAuthorSummary {
   follower_count: number | null
   following_count: number | null
   content_count: number | null
+  content_count_total: number | null
   total_digg: number | null
   posts: number
   stories: number

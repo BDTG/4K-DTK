@@ -166,7 +166,7 @@ export default function AuthorProfile() {
     () =>
       apiPost(
         paths.archive.backfill,
-        { platform, author_id: uid, pages: 20 },
+        { platform, author_id: uid, pages: 50 },
         { awaitTask: false },
       ),
     {
@@ -344,11 +344,14 @@ export default function AuthorProfile() {
               <div className={styles.stats}>
                 <span className={styles.stat}>
                   <strong>
-                    {author.content_count !== null && author.content_count > author.posts
-                      ? `${compactCount(author.posts)} / ${compactCount(author.content_count)}`
+                    {(author.content_count_total ?? author.content_count) !== null &&
+                    (author.content_count_total ?? author.content_count)! > author.posts
+                      ? `${compactCount(author.posts)} / ${compactCount(
+                          author.content_count_total ?? author.content_count,
+                        )}`
                       : compactCount(author.posts)}
                   </strong>
-                  {author.content_count !== null
+                  {(author.content_count_total ?? author.content_count) !== null
                     ? t('library.profile.stats.postsSavedTotal')
                     : t('library.profile.stats.postsSaved')}
                 </span>
@@ -465,8 +468,9 @@ export default function AuthorProfile() {
                 >
                   {t('library.profile.tab.posts')}
                   <span className={styles.tabCount}>
-                    {author.content_count !== null && author.content_count > author.posts
-                      ? `${author.posts} / ${author.content_count}`
+                    {(author.content_count_total ?? author.content_count) !== null &&
+                    (author.content_count_total ?? author.content_count)! > author.posts
+                      ? `${author.posts} / ${author.content_count_total ?? author.content_count}`
                       : author.posts}
                   </span>
                 </button>
@@ -620,8 +624,10 @@ export default function AuthorProfile() {
                         <strong>{candidate.nickname}</strong>
                         <span>
                           {candidate.unique_id ? `@${candidate.unique_id} · ` : ''}
-                          {candidate.content_count !== null && candidate.content_count > candidate.posts
-                            ? `${candidate.posts}/${candidate.content_count}`
+                          {(candidate.content_count_total ?? candidate.content_count) !== null &&
+                          (candidate.content_count_total ?? candidate.content_count)! >
+                            candidate.posts
+                            ? `${candidate.posts}/${candidate.content_count_total ?? candidate.content_count}`
                             : candidate.posts}{' '}
                           {t('library.profile.stats.posts')}
                         </span>

@@ -995,6 +995,7 @@ async def authors(
         )
         aliases_out: list[dict[str, Any]] = []
         alias_of: dict[str, Any] | None = None
+        content_count_total: int | None = author.content_count
         if key in alias_to_main:
             main_key = (author.platform, alias_to_main[key])
             main_author = all_authors.get(main_key)
@@ -1038,6 +1039,8 @@ async def authors(
                             "avatar_url": alias_author.avatar_url,
                         }
                     )
+                    if alias_author.content_count is not None:
+                        content_count_total = (content_count_total or 0) + alias_author.content_count
             aliases_out.sort(key=lambda row: (str(row["nickname"] or ""), str(row["uid"])))
         item = {
             "platform": author.platform,
@@ -1051,6 +1054,7 @@ async def authors(
             "follower_count": author.follower_count,
             "following_count": author.following_count,
             "content_count": author.content_count,
+            "content_count_total": content_count_total,
             "total_digg": author.total_digg,
             "posts": int(posts),
             "stories": int(stories),

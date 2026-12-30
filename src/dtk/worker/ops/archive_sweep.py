@@ -56,9 +56,10 @@ PAUSE_SECONDS: Final = 3.0
 #: for an hour would hold a worker slot for an hour.
 MAX_BATCH: Final = 200
 
-#: Hard ceiling on one backfill, in pages. Twenty pages of twenty posts is four
-#: hundred posts, which is more history than most accounts have.
-MAX_PAGES: Final = 20
+#: Hard ceiling on one backfill, in pages. Fifty pages of twenty posts is a
+#: thousand posts; authors with more history can be backfilled again after
+#: this cap or through a deeper job.
+MAX_PAGES: Final = 50
 
 
 def _capturer(call: Any, sink: list[Any]) -> Any:
