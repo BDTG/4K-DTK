@@ -84,3 +84,11 @@ def test_only_the_measured_tiktok_endpoints_ask_for_a_login():
         "tiktok.search_posts": (LoginNeed.REQUIRED, LoginNeed.REQUIRED),
         "tiktok.search_authors": (LoginNeed.NONE, LoginNeed.REQUIRED),
     }
+
+
+@pytest.mark.parametrize("endpoint", ["douyin.search_posts", "douyin.search_authors"])
+def test_douyin_search_needs_a_signed_in_identity(endpoint: str) -> None:
+    """Measured 2026-12-31: a guest gets 2483, an imported session gets 200."""
+    spec = get_adapter(Platform.DOUYIN).endpoints.specs[endpoint]
+    assert spec.login is LoginNeed.REQUIRED
+    assert spec.login_for({"cursor": "10"}) is LoginNeed.REQUIRED

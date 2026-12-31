@@ -680,11 +680,11 @@
       },
       "search_posts": {
         "summary": "Search posts",
-        "description": "One page of the posts a keyword finds. TikTok gives a guest a thin first page and needs a signed-in identity for every later one; Douyin refuses search to a guest and is not offered yet."
+        "description": "One page of the posts a keyword finds. TikTok gives a guest a thin first page and needs a signed-in identity for every later one; Douyin needs a signed-in identity for both pages."
       },
       "search_authors": {
         "summary": "Search accounts",
-        "description": "One page of the accounts a keyword finds, each with the id the author endpoints take. TikTok answers a guest's first page only."
+        "description": "One page of the accounts a keyword finds, each with the id the author endpoints take. TikTok answers a guest's first page only; Douyin needs a signed-in identity."
       },
       "author_mixes": {
         "summary": "An author's own series",

@@ -467,6 +467,47 @@ def parse_author_posts(payload: Mapping[str, Any], *, fetched_at: datetime) -> P
     return Page(items=items, cursor=cursor, has_more=has_more)
 
 
+def parse_search_posts(payload: Mapping[str, Any], *, fetched_at: datetime) -> Page[Content]:
+    """Parse ``/aweme/v1/web/search/item/``.
+
+    The search feeds cards in ``data``; only cards with ``aweme_info`` are
+    posts (live rooms and ad cards also appear), and the top level
+    ``aweme_list`` is null on this endpoint in the measured signed-in answer.
+    The next page is the numeric ``cursor`` sent back as ``offset``.
+    """
+    root = _guard(payload)
+    items: list[Content] = []
+    seen: set[str] = set()
+    for card in root.listed_children("data"):
+        node = card.opt_child("aweme_info")
+        if node is None:
+            continue
+        content = content_from_node(node, fetched_at=fetched_at)
+        if content.content_id in seen:
+            continue
+        seen.add(content.content_id)
+        items.append(content)
+    has_more = optional_bool(root.get("has_more")) and bool(items)
+    cursor = optional_id(root.get("cursor")) if has_more else None
+    if has_more and cursor is None:
+        raise root.missing("cursor")
+    return Page(items=items, cursor=cursor, has_more=has_more)
+
+
+def parse_search_authors(payload: Mapping[str, Any]) -> Page[Author]:
+    """Parse ``/aweme/v1/web/discover/search/``: ``user_list`` of ``user_info``."""
+    root = _guard(payload)
+    items = [
+        author_from_node(entry.child("user_info"))
+        for entry in root.listed_children("user_list")
+    ]
+    has_more = optional_bool(root.get("has_more")) and bool(items)
+    cursor = optional_id(root.get("cursor")) if has_more else None
+    if has_more and cursor is None:
+        raise root.missing("cursor")
+    return Page(items=items, cursor=cursor, has_more=has_more)
+
+
 #: The ``status`` on a ``collects_list`` entry that means "anyone can open it".
 #:
 #: Measured 2026-09-14 on one account holding two folders it had set either
@@ -1064,5 +1105,7 @@ __all__ = [
     "parse_music_posts",
     "parse_related_posts",
     "parse_reply_previews",
+    "parse_search_authors",
+    "parse_search_posts",
     "parse_trending",
 ]

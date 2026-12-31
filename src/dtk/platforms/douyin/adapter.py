@@ -174,25 +174,12 @@ class DouyinAdapter:
     def parse_search_posts(
         self, payload: Mapping[str, Any], *, fetched_at: datetime
     ) -> Page[Content]:
-        """Not registered: Douyin refuses search to a guest by name.
-
-        Measured 2026-10-20 on the general and the video search: `status_code
-        2483` and a message asking to sign in before searching, to a healthy
-        guest. As with the posts under a hashtag, no signed-in answer has been
-        seen to write a parser against.
-        """
-        raise UnsupportedContent(
-            "Douyin answers search only to a signed-in session, and that answer "
-            "has not been measured here yet",
-            details={"platform": self.platform.value, "capability": "search_posts"},
-        )
+        """Signed-in only: a guest gets status_code 2483 (measured 2026-12-31)."""
+        return parser.parse_search_posts(payload, fetched_at=fetched_at)
 
     def parse_search_authors(self, payload: Mapping[str, Any]) -> Page[Author]:
-        raise UnsupportedContent(
-            "Douyin answers search only to a signed-in session, and that answer "
-            "has not been measured here yet",
-            details={"platform": self.platform.value, "capability": "search_authors"},
-        )
+        """Signed-in only, the same keyword endpoints with a user card list."""
+        return parser.parse_search_authors(payload)
 
     def parse_author_mixes(self, payload: Mapping[str, Any]) -> Page[Mix]:
         return parser.parse_author_mixes(payload)

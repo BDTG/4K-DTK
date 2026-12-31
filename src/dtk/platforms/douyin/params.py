@@ -618,6 +618,79 @@ def comment_replies_params(
     }
 
 
+def search_posts_params(
+    *,
+    keyword: str,
+    cursor: str | None = None,
+    count: int = DEFAULT_PAGE_SIZE,
+    profile: ClientProfile = DEFAULT_PROFILE,
+) -> dict[str, str]:
+    """Parameters for ``/aweme/v1/web/search/item/``.
+
+    ``offset`` is the response's own ``cursor`` (it starts at 10, not 0, on
+    the first page); the search is only answered to a signed-in session, as
+    measured 2026-12-31 on an imported account (guest still gets 2483).
+    """
+    params = _search_base(keyword, cursor=cursor, count=count, profile=profile)
+    params["search_channel"] = "aweme_video_web"
+    params["type"] = "video"
+    return params
+
+
+def search_authors_params(
+    *,
+    keyword: str,
+    cursor: str | None = None,
+    count: int = DEFAULT_PAGE_SIZE,
+    profile: ClientProfile = DEFAULT_PROFILE,
+) -> dict[str, str]:
+    """Parameters for ``/aweme/v1/web/discover/search/``."""
+    params = _search_base(keyword, cursor=cursor, count=count, profile=profile)
+    params["list_type"] = "single"
+    params["search_channel"] = "aweme_user_web"
+    params["type"] = "user"
+    return params
+
+
+def _search_base(
+    keyword: str,
+    *,
+    cursor: str | None,
+    count: int,
+    profile: ClientProfile,
+) -> dict[str, str]:
+    text = str(keyword).strip()
+    if not text:
+        raise InvalidParam("a search needs a keyword", details={"field": "keyword"})
+    return {
+        **base_params(profile),
+        "keyword": text,
+        "search_source": "normal_search",
+        "query_correct_type": "1",
+        "is_filter_search": "0",
+        "from_group_id": "",
+        "offset": _search_offset(cursor),
+        "count": str(count),
+        "need_filter_settings": "1",
+        "list_type": "multi",
+        "search_id": "",
+        "pc_search_top_1": "1",
+        "enable_history": "1",
+    }
+
+
+def _search_offset(cursor: str | None) -> str:
+    text = (cursor or "").strip()
+    if not text:
+        return "0"
+    if not text.isdigit():
+        raise InvalidParam(
+            "pass back the cursor a previous search page returned",
+            details={"field": "cursor"},
+        )
+    return text
+
+
 def _cursor(cursor: str | None) -> str:
     """Decode the opaque page cursor into Douyin's numeric cursor."""
     if cursor is None:
@@ -638,4 +711,6 @@ __all__ = [
     "comments_params",
     "content_detail_params",
     "profile_for",
+    "search_authors_params",
+    "search_posts_params",
 ]

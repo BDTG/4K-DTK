@@ -680,11 +680,11 @@
       },
       "search_posts": {
         "summary": "搜索作品",
-        "description": "按关键词搜索作品，一次一页。TikTok 只给游客一页较少的结果，之后的每一页都需要已登录的身份；抖音拒绝游客搜索，暂未提供。"
+        "description": "按关键词搜索作品，一次一页。TikTok 只给游客一页较少的结果，之后的每一页都需要已登录的身份；抖音两页都需要已登录身份。"
       },
       "search_authors": {
         "summary": "搜索账号",
-        "description": "按关键词搜索账号，一次一页，每个账号都带有作者类接口所用的 ID。TikTok 只回答游客的第一页。"
+        "description": "按关键词搜索账号，一次一页，每个账号都带有作者类接口所用的 ID。TikTok 只回答游客的第一页；抖音需要已登录身份。"
       },
       "author_mixes": {
         "summary": "作者的合集列表",

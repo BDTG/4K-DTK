@@ -925,16 +925,16 @@ async def search_posts(
     - **TikTok** gives a guest a thin first page and nothing after it, so a
       signed-in identity is used when the pool has one and is needed for every
       later page.
-    - **Douyin** refuses search to a guest by name (`status_code 2483`) and
-      the signed-in answer has not been measured, so it is not offered yet and
-      answers `UNSUPPORTED_CONTENT`.
+    - **Douyin** refuses search to a guest (`status_code 2483`) and answers only
+      a signed-in identity, so both of its search endpoints need one; an
+      imported session was measured answering 200 on 2026-12-31.
 
     Search is what platforms watch most closely, so these endpoints draw from
     the slowest bucket the scheduler has.
 
     **Parameters**
 
-    - `platform` - `tiktok`. Douyin answers `UNSUPPORTED_CONTENT`.
+    - `platform` - `douyin` (signed-in identity required) or `tiktok`.
     - `keyword` - what to search for.
     - `cursor` - the cursor returned by the previous page. Omit it for the
       first page; a response with no cursor is the last page.
@@ -987,12 +987,12 @@ async def search_users(
     """One page of the accounts a keyword finds.
 
     TikTok answers a guest's first page in full and no later one, and answers
-    ten a page whatever `count` asks. Douyin is not offered, for the reason
-    `/search/posts` gives.
+    ten a page whatever `count` asks. Douyin needs a signed-in identity for
+    both pages, as `/search/posts` explains.
 
     **Parameters**
 
-    - `platform` - `tiktok`. Douyin answers `UNSUPPORTED_CONTENT`.
+    - `platform` - `douyin` (signed-in identity required) or `tiktok`.
     - `keyword`, `cursor`, `count`, `include_raw`, `wait`, `proxy`, `identity`,
       `refresh`, `explain` - as on `/search/posts`.
 

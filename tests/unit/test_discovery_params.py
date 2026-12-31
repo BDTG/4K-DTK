@@ -140,6 +140,36 @@ class TestSearch:
         assert users.login_for({"cursor": "10"}) is LoginNeed.REQUIRED
 
 
+    def test_douyin_search_posts_asks_the_video_channel(self) -> None:
+        posts = query("douyin.search_posts", keyword="  cat ", cursor="10", count=10)
+        assert posts["keyword"] == "cat"
+        assert (posts["offset"], posts["search_channel"], posts["type"]) == (
+            "10",
+            "aweme_video_web",
+            "video",
+        )
+        users = query("douyin.search_authors", keyword="cat", cursor="20", count=10)
+        assert (users["offset"], users["search_channel"], users["type"]) == (
+            "20",
+            "aweme_user_web",
+            "user",
+        )
+        assert users["list_type"] == "single"
+
+    @pytest.mark.parametrize("endpoint", ["douyin.search_posts", "douyin.search_authors"])
+    def test_douyin_search_refuses_a_cursor_it_never_issued(self, endpoint: str) -> None:
+        with pytest.raises(InvalidParam):
+            query(endpoint, keyword="cat", cursor="10:abc")
+
+    def test_douyin_search_needs_a_signed_in_identity(self) -> None:
+        from dtk.core.types import LoginNeed
+
+        for endpoint in ("douyin.search_posts", "douyin.search_authors"):
+            spec = get_adapter("douyin").endpoints[endpoint]
+            assert spec.login is LoginNeed.REQUIRED
+            assert spec.login_for({"cursor": "10"}) is LoginNeed.REQUIRED
+
+
 class TestMixes:
     def test_douyin_asks_for_an_authors_mixes(self) -> None:
         built = query("douyin.author_mixes", sec_user_id="MS4wLjABAAAAx", cursor="12", count=12)

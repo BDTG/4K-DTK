@@ -255,11 +255,14 @@ async def test_a_search_needs_a_keyword(client: Any) -> None:
     assert error_code(response) == "INVALID_PARAM"
 
 
-async def test_douyin_does_not_offer_search(client: Any) -> None:
+async def test_douyin_search_queues_its_keyword(client: Any) -> None:
     await signed_in(client)
-    response = await client.get("/api/v1/douyin/search/posts", params={"keyword": "cat"})
-    assert error_code(response) == "UNSUPPORTED_CONTENT"
-    assert envelope(response)["error"]["details"]["supported"] == ["tiktok"]
+    row = await queued(
+        await client.get("/api/v1/douyin/search/posts", params={"keyword": " cat ", "cursor": "10"})
+    )
+    assert row.endpoint == "douyin.search_posts"
+    assert row.params["keyword"] == "cat"
+    assert row.params["cursor"] == "10"
 
 
 async def test_a_search_refuses_the_platforms_page_ceiling(client: Any) -> None:

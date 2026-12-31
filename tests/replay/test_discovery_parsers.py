@@ -334,13 +334,52 @@ def test_searches_resolve_through_the_registry() -> None:
         assert definition.cache_ttl_key == "cache.list_ttl"
 
 
-def test_douyin_does_not_offer_search() -> None:
-    from dtk.core.errors import UnsupportedContent
+def test_douyin_offers_search_to_signed_in_identities() -> None:
+    for capability in ("search_posts", "search_authors"):
+        definition = registry.definition_for(f"douyin.{capability}")
+        assert definition.required == (registry.KEYWORD,)
+        assert definition.cache_ttl_key == "cache.list_ttl"
 
-    assert "douyin.search_posts" not in registry.ENDPOINTS
-    assert "douyin.search_authors" not in registry.ENDPOINTS
-    with pytest.raises(UnsupportedContent):
-        get_adapter("douyin").parse_search_authors({})
+
+def test_douyin_search_posts_skip_non_post_cards() -> None:
+    payload = load("douyin", "video_normal")
+    aweme = payload["aweme_detail"]
+    search = {
+        "status_code": 0,
+        "has_more": 1,
+        "cursor": 10,
+        "data": [
+            {"type": 4, "user_list": [{"user_info": {"nickname": "not a post"}}]},
+            {"type": 1, "aweme_info": aweme},
+        ],
+    }
+    page = get_adapter("douyin").parse_search_posts(search, fetched_at=FETCHED_AT)
+    assert [item.content_id for item in page.items] == ["7000000000000000001"]
+    assert (page.cursor, page.has_more) == ("10", True)
+
+
+def test_douyin_search_posts_an_empty_page_claiming_more_is_the_end() -> None:
+    search = {"status_code": 0, "has_more": 1, "cursor": 10, "data": []}
+    page = get_adapter("douyin").parse_search_posts(search, fetched_at=FETCHED_AT)
+    assert (page.items, page.cursor, page.has_more) == ([], None, False)
+
+
+def test_douyin_search_authors_read_the_user_info_card() -> None:
+    profile = load("douyin", "user_profile")
+    search = {
+        "status_code": 0,
+        "has_more": 1,
+        "cursor": 10,
+        "user_list": [{"user_info": profile["user"]}],
+    }
+    page = get_adapter("douyin").parse_search_authors(search)
+    assert page.has_more is True
+    assert page.cursor == "10"
+    assert len(page.items) == 1
+    first = page.items[0]
+    assert first.platform is Platform.DOUYIN
+    assert first.nickname == profile["user"]["nickname"]
+    assert first.uid == profile["user"]["sec_uid"]
 
 
 # --------------------------------------------------------------------------

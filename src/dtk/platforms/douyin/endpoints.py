@@ -37,6 +37,8 @@ from dtk.platforms.douyin.params import (
     music_detail_params,
     music_posts_params,
     related_posts_params,
+    search_authors_params,
+    search_posts_params,
     session_check_params,
     trending_params,
 )
@@ -239,6 +241,8 @@ COLLECTION_POSTS: Final = "douyin.collection_posts"
 MIX_POSTS: Final = "douyin.mix_posts"
 SESSION_CHECK: Final = "douyin.session_check"
 RELATED_POSTS: Final = "douyin.related_posts"
+SEARCH_POSTS: Final = "douyin.search_posts"
+SEARCH_AUTHORS: Final = "douyin.search_authors"
 MUSIC_DETAIL: Final = "douyin.music_detail"
 MUSIC_POSTS: Final = "douyin.music_posts"
 HASHTAG_DETAIL: Final = "douyin.hashtag_detail"
@@ -429,6 +433,28 @@ ENDPOINTS: Final = EndpointTable.of(
         summary="One hashtag: its name, cover and counts",
     ),
     EndpointSpec(
+        name=SEARCH_POSTS,
+        path=DouyinAPIEndpoints.VIDEO_SEARCH,
+        required=("keyword",),
+        build=search_posts_params,
+        risk_weight=3.0,
+        # Measured 2026-12-31 with an imported signed-in identity: 200 and
+        # cards with aweme_info; a guest still gets status_code 2483.
+        login=LoginNeed.REQUIRED,
+        paging_login=LoginNeed.REQUIRED,
+        summary="Posts a keyword search finds, paged by offset; needs a signed-in identity",
+    ),
+    EndpointSpec(
+        name=SEARCH_AUTHORS,
+        path=DouyinAPIEndpoints.USER_SEARCH,
+        required=("keyword",),
+        build=search_authors_params,
+        risk_weight=3.0,
+        login=LoginNeed.REQUIRED,
+        paging_login=LoginNeed.REQUIRED,
+        summary="Accounts a keyword search finds; needs a signed-in identity",
+    ),
+    EndpointSpec(
         name=AUTHOR_MIXES,
         path=DouyinAPIEndpoints.MIX_LIST,
         required=("sec_user_id",),
@@ -554,6 +580,8 @@ __all__ = [
     "MUSIC_DETAIL",
     "MUSIC_POSTS",
     "RELATED_POSTS",
+    "SEARCH_AUTHORS",
+    "SEARCH_POSTS",
     "TRENDING",
     "DouyinAPIEndpoints",
 ]
