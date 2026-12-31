@@ -166,7 +166,7 @@ export default function AuthorProfile() {
     () =>
       apiPost(
         paths.archive.backfill,
-        { platform, author_id: uid, pages: 50 },
+        { platform, author_id: uid, pages: 0 },
         { awaitTask: false },
       ),
     {

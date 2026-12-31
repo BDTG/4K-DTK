@@ -696,9 +696,17 @@ class BackfillRequest(Body):
     )
     pages: int = Field(
         default=5,
-        ge=1,
-        le=50,
-        description="How many pages of their posts to walk. Each page is one upstream request.",
+        ge=0,
+        le=200,
+        description=(
+            "How many pages of their posts to walk. Each page is one upstream request. "
+            "0 means auto: walk until the platform reports no more history, with a 200-page guard."
+        ),
+    )
+    cursor: str | None = Field(
+        default=None,
+        max_length=512,
+        description="Resume cursor from a previous backfill result's next_cursor.",
     )
 
 

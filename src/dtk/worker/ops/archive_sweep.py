@@ -56,10 +56,16 @@ PAUSE_SECONDS: Final = 3.0
 #: for an hour would hold a worker slot for an hour.
 MAX_BATCH: Final = 200
 
-#: Hard ceiling on one backfill, in pages. Fifty pages of twenty posts is a
-#: thousand posts; authors with more history can be backfilled again after
-#: this cap or through a deeper job.
-MAX_PAGES: Final = 50
+#: Hard ceiling on one backfill, in pages. Auto mode walks until the platform
+#: says there is no more history and only stops here as a guard against one
+#: pathological account holding a worker slot forever: 200 pages * 20 posts is
+#: 4,000 posts. Explicit ``pages`` requests can ask for any depth up to this.
+MAX_PAGES: Final = 200
+#: Attempts on one page when the identity pool is momentarily empty. The page
+#: loop already sleeps between pages; this only catches a token bucket that is
+#: still refilling, instead of aborting a long walk after 30 pages.
+PAGE_RETRIES: Final = 5
+PAGE_RETRY_PAUSE: Final = 10.0
 
 
 def _capturer(call: Any, sink: list[Any]) -> Any:
@@ -221,10 +227,12 @@ async def backfill(
     author_id = str(params.get("author_id") or "").strip()
     if not author_id:
         raise InvalidParam("author_id is required")
-    pages = min(max(int(params.get("pages") or 5), 1), MAX_PAGES)
+    raw_pages = params.get("pages")
+    auto = raw_pages is None or int(raw_pages) == 0
+    pages = MAX_PAGES if auto else min(max(int(raw_pages), 1), MAX_PAGES)
 
     config = deps.config()
-    cursor: str | None = None
+    cursor: str | None = str(params.get("cursor") or "").strip() or None
     archived = 0
     walked = 0
     stopped = "page limit"
@@ -233,28 +241,39 @@ async def backfill(
     for page in range(pages):
         if page:
             await asyncio.sleep(pause)
-        parsed: list[Any] = []
-        request: dict[str, Any] = {"author_id": author_id, "count": 20}
-        if cursor:
-            request["cursor"] = cursor
-        call = registry.resolve(f"{platform.value}.author_posts", request, config)
-        # Bound as defaults rather than closed over: the loop rebinds both on
-        # every page, and a closure over the loop variable would parse page
-        # three's payload with page one's parser the moment this became async.
-        capture = _capturer(call, parsed)
+        fetched = False
+        attempts = 0
+        while attempts <= PAGE_RETRIES:
+            parsed: list[Any] = []
+            request: dict[str, Any] = {"author_id": author_id, "count": 20}
+            if cursor:
+                request["cursor"] = cursor
+            call = registry.resolve(f"{platform.value}.author_posts", request, config)
+            # Bound as defaults rather than closed over: the loop rebinds both on
+            # every page, and a closure over the loop variable would parse page
+            # three's payload with page one's parser the moment this became async.
+            capture = _capturer(call, parsed)
 
-        try:
-            await fetch.fetch(
-                session,
-                call.platform,
-                call.endpoint,
-                call.params,
-                parse=capture,
-                cache_ttl=0,
-                ctx=FetchContext(),
-            )
-        except DtkError as exc:
-            stopped = exc.code.value
+            try:
+                await fetch.fetch(
+                    session,
+                    call.platform,
+                    call.endpoint,
+                    call.params,
+                    parse=capture,
+                    cache_ttl=0,
+                    ctx=FetchContext(),
+                )
+                fetched = True
+                break
+            except DtkError as exc:
+                if exc.code.value == "IDENTITY_POOL_EXHAUSTED" and attempts < PAGE_RETRIES:
+                    attempts += 1
+                    await asyncio.sleep(PAGE_RETRY_PAUSE)
+                    continue
+                stopped = exc.code.value
+                break
+        if not fetched:
             break
 
         walked += 1
@@ -274,12 +293,14 @@ async def backfill(
             stopped = "end of history"
             break
 
+    next_cursor = cursor if stopped not in {"end of history", "no payload"} else None
     log.info(
         "archive.backfill.done",
         platform=platform.value,
         pages=walked,
         archived=archived,
         stopped=stopped,
+        auto=auto,
     )
     return {
         "platform": platform.value,
@@ -287,6 +308,7 @@ async def backfill(
         "pages": walked,
         "archived": archived,
         "stopped": stopped,
+        "next_cursor": next_cursor,
     }
 
 
