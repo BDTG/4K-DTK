@@ -96,6 +96,10 @@ export const paths = {
     collectionItemsRemove: (id: string) =>
       `${API_V1}/archive/collections/${encodeURIComponent(id)}/items/remove`,
   },
+  search: {
+    posts: (platform = 'douyin') => `${API_V1}/${platform}/search/posts`,
+    users: (platform = 'douyin') => `${API_V1}/${platform}/search/users`,
+  },
   watchlist: {
     list: `${API_V1}/admin/watchlist`,
     create: `${API_V1}/admin/watchlist`,

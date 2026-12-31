@@ -645,7 +645,7 @@ export const CATALOG: readonly EndpointDef[] = [
     path: (platform) => `${API_V1}/${platform}/search/posts`,
     operation: 'search_posts',
     platformScoped: true,
-    platforms: ['tiktok'],
+    platforms: ['douyin', 'tiktok'],
     params: [KEYWORD_PARAM, ...PAGE_PARAMS, ...ENVELOPE_PARAMS],
   },
   {
@@ -654,7 +654,7 @@ export const CATALOG: readonly EndpointDef[] = [
     path: (platform) => `${API_V1}/${platform}/search/users`,
     operation: 'search_authors',
     platformScoped: true,
-    platforms: ['tiktok'],
+    platforms: ['douyin', 'tiktok'],
     params: [KEYWORD_PARAM, ...PAGE_PARAMS, ...ENVELOPE_PARAMS],
   },
   {

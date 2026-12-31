@@ -344,14 +344,13 @@ export default function AuthorProfile() {
               <div className={styles.stats}>
                 <span className={styles.stat}>
                   <strong>
-                    {(author.content_count_total ?? author.content_count) !== null &&
-                    (author.content_count_total ?? author.content_count)! > author.posts
+                    {showsMergedTotal(author)
                       ? `${compactCount(author.posts)} / ${compactCount(
-                          author.content_count_total ?? author.content_count,
+                          mergedContentCount(author),
                         )}`
                       : compactCount(author.posts)}
                   </strong>
-                  {(author.content_count_total ?? author.content_count) !== null
+                  {mergedContentCount(author) !== null
                     ? t('library.profile.stats.postsSavedTotal')
                     : t('library.profile.stats.postsSaved')}
                 </span>
@@ -468,10 +467,7 @@ export default function AuthorProfile() {
                 >
                   {t('library.profile.tab.posts')}
                   <span className={styles.tabCount}>
-                    {(author.content_count_total ?? author.content_count) !== null &&
-                    (author.content_count_total ?? author.content_count)! > author.posts
-                      ? `${author.posts} / ${author.content_count_total ?? author.content_count}`
-                      : author.posts}
+                    {showsMergedTotal(author) ? `${author.posts} / ${mergedContentCount(author)}` : author.posts}
                   </span>
                 </button>
                 <button
@@ -624,10 +620,8 @@ export default function AuthorProfile() {
                         <strong>{candidate.nickname}</strong>
                         <span>
                           {candidate.unique_id ? `@${candidate.unique_id} · ` : ''}
-                          {(candidate.content_count_total ?? candidate.content_count) !== null &&
-                          (candidate.content_count_total ?? candidate.content_count)! >
-                            candidate.posts
-                            ? `${candidate.posts}/${candidate.content_count_total ?? candidate.content_count}`
+                          {showsMergedTotal(candidate)
+                            ? `${candidate.posts}/${mergedContentCount(candidate)}`
                             : candidate.posts}{' '}
                           {t('library.profile.stats.posts')}
                         </span>
@@ -709,6 +703,22 @@ function PostTile({
 }
 
 /** Compact number formatting for the profile's stats line. */
+function mergedContentCount(author: {
+  content_count: number | null
+  content_count_total: number | null
+}): number | null {
+  return author.content_count_total ?? author.content_count
+}
+
+function showsMergedTotal(author: {
+  posts: number
+  content_count: number | null
+  content_count_total: number | null
+}): boolean {
+  const total = mergedContentCount(author)
+  return total !== null && total > author.posts
+}
+
 function compactCount(value: number | null): string {
   if (value === null) return '0'
   return new Intl.NumberFormat(undefined, {

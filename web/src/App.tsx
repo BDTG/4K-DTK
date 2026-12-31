@@ -39,6 +39,7 @@ const Scheduler = lazy(() => import('@/pages/Scheduler'))
 const EndpointAccess = lazy(() => import('@/pages/EndpointAccess'))
 const Tools = lazy(() => import('@/pages/Tools'))
 const Library = lazy(() => import('@/pages/Library'))
+const Search = lazy(() => import('@/pages/Search'))
 const AuthorProfile = lazy(() => import('@/pages/AuthorProfile'))
 const Downloads = lazy(() => import('@/pages/Downloads'))
 const Transcriptions = lazy(() => import('@/pages/Transcriptions'))
@@ -104,6 +105,7 @@ function ConsoleRoutes() {
         <Route path="/tools" component={Tools} />
         <Route path="/library/author/:platform/:uid" component={AuthorProfile} />
         <Route path="/library" component={Library} />
+        <Route path="/search" component={Search} />
         <Route path="/downloads" component={Downloads} />
         <Route path="/transcriptions" component={Transcriptions} />
         <Route path="/watchlist" component={Watchlist} />

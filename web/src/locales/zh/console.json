@@ -28,7 +28,8 @@
     "library": "资料库",
     "watchlist": "关注列表",
     "scheduler": "调度器",
-    "mcp": "MCP"
+    "mcp": "MCP",
+    "search": "搜索"
   },
   "page": {
     "overview": {
@@ -103,6 +104,10 @@
     "about": {
       "title": "关于",
       "description": "许可协议、版权与赞助商。"
+    },
+    "search": {
+      "title": "搜索",
+      "description": "使用身份池中已登录的抖音身份搜索作品与账号。"
     }
   },
   "shell": {
@@ -2838,5 +2843,25 @@
       "how": "用安装脚本部署的，在安装目录里运行 ./dtkctl upgrade，它会拉镜像、跑迁移、重启，新版本号也由它自己记下。其他方式部署的，见自述文档的「更新到新版本」一节。数据、设置和身份池都不受影响。",
       "releaseNotes": "更新说明"
     }
+  },
+  "search": {
+    "title": "搜索抖音",
+    "description": "使用身份池中已登录的抖音身份搜索作品与账号。",
+    "keywordLabel": "关键词",
+    "placeholder": "账号名或关键词...",
+    "action": "搜索",
+    "modePosts": "作品",
+    "modeAuthors": "账号",
+    "note": "搜索使用身份池中已登录的抖音身份；连续搜索后抖音可能暂时返回空结果。",
+    "startTitle": "搜索抖音",
+    "startDescription": "输入关键词查找作品或账号；搜索需要已登录的抖音身份。",
+    "emptyTitle": "没有结果",
+    "emptyDescription": "抖音没有返回这个关键词的结果，可能正在限流，请过几分钟再试。",
+    "more": "加载更多",
+    "download": "下载",
+    "downloadQueued": "已加入下载队列",
+    "downloadFailed": "无法加入下载队列",
+    "followers": "{count} 粉丝",
+    "noTitle": "（无标题）"
   }
 }

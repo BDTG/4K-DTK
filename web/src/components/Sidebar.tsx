@@ -26,6 +26,7 @@ import {
   ServerIcon,
   LockIcon,
   PlugIcon,
+  SearchIcon,
   SlidersIcon,
   TerminalIcon,
   UsersIcon,
@@ -57,6 +58,7 @@ const NAV_ICONS: Record<NavIconName, (props: IconProps) => ReactElement> = {
   users: UsersIcon,
   blocks: BlocksIcon,
   captions: CaptionsIcon,
+  search: SearchIcon,
 }
 
 export interface SidebarProps {

@@ -35,6 +35,7 @@ export type NavIconName =
   | 'lock'
   | 'blocks'
   | 'captions'
+  | 'search'
 
 export interface NavItem {
   path: string
@@ -63,6 +64,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: '/proxies', labelKey: 'nav.proxies', group: 'pool', icon: 'globe' },
   { path: '/scheduler', labelKey: 'nav.scheduler', group: 'pool', icon: 'sliders', demo: true },
   { path: '/library', labelKey: 'nav.library', group: 'content', icon: 'archive', demo: true },
+  { path: '/search', labelKey: 'nav.search', group: 'content', icon: 'search', demo: true },
   { path: '/downloads', labelKey: 'nav.downloads', group: 'content', icon: 'download', demo: true },
   { path: '/transcriptions', labelKey: 'nav.transcriptions', group: 'content', icon: 'captions' },
   { path: '/watchlist', labelKey: 'nav.watchlist', group: 'content', icon: 'clock' },

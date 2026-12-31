@@ -28,7 +28,8 @@
     "library": "Library",
     "watchlist": "Watchlist",
     "scheduler": "Scheduler",
-    "mcp": "MCP"
+    "mcp": "MCP",
+    "search": "Search"
   },
   "page": {
     "overview": {
@@ -103,6 +104,10 @@
     "about": {
       "title": "About",
       "description": "Licence, copyright and sponsors."
+    },
+    "search": {
+      "title": "Search",
+      "description": "Search Douyin posts and accounts with the signed-in identity in the pool."
     }
   },
   "shell": {
@@ -2838,5 +2843,25 @@
       "how": "Installed with the install script? Run ./dtkctl upgrade in its directory; it pulls, migrates and restarts, and records the new version itself. Otherwise see \"Updating to a new release\" in the README. Your data, settings and identity pool are untouched by it.",
       "releaseNotes": "Release notes"
     }
+  },
+  "search": {
+    "title": "Douyin search",
+    "description": "Search Douyin posts and accounts with the signed-in identity in the pool.",
+    "keywordLabel": "Keyword",
+    "placeholder": "Account name or keyword...",
+    "action": "Search",
+    "modePosts": "Posts",
+    "modeAuthors": "Accounts",
+    "note": "Search uses the signed-in Douyin identity in the pool. Douyin may return empty results for a while after many searches.",
+    "startTitle": "Search Douyin",
+    "startDescription": "Enter a keyword to find posts or accounts. Search needs a signed-in Douyin identity.",
+    "emptyTitle": "No results",
+    "emptyDescription": "Douyin returned nothing for this keyword. It may be throttling search right now; try again in a few minutes.",
+    "more": "Load more",
+    "download": "Download",
+    "downloadQueued": "Download queued",
+    "downloadFailed": "Could not queue download",
+    "followers": "{count} followers",
+    "noTitle": "(no title)"
   }
 }
