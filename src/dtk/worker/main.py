@@ -63,6 +63,21 @@ from dtk.worker.ops import OperationRunner
 
 log = get_logger(__name__)
 
+#: Discovery searches answer for the task result only. Saving every search hit
+#: into the archive would fill the library with accounts and posts the operator
+#: merely looked at; the profile/author endpoints are what add to the archive.
+UNARCHIVED_CAPABILITIES = frozenset(
+    {
+        registry.Capability.SEARCH_POSTS,
+        registry.Capability.SEARCH_AUTHORS,
+    }
+)
+
+
+def _archives_result(capability: registry.Capability) -> bool:
+    """Whether a parsed page belongs in the archive, not just in the result."""
+    return capability not in UNARCHIVED_CAPABILITIES
+
 #: Redis counter for how often one task has been picked up. Bounded so a task
 #: that kills its worker cannot be re-queued forever.
 ATTEMPTS_KEY = "worker:task:attempts:{task_id}"
@@ -767,7 +782,11 @@ class TaskWorker:
             # counter reading of somebody else's post and an archive row is a
             # copy of it, and a public instance that kept both would grow a
             # database out of whatever strangers happened to paste.
-            if parsed and not run.is_demo:
+            if (
+                parsed
+                and not run.is_demo
+                and _archives_result(call.definition.capability)
+            ):
                 await self._record_snapshots(session, parsed[-1], config)
                 await self._archive(session, parsed[-1], config)
 
