@@ -2552,7 +2552,10 @@
       "inWatchlist": "In watchlist",
       "watchAddFailed": "Could not add to watchlist",
       "fetchAll": "Fetch all posts",
-      "fetchAllHint": "Walk this author's posts past the first page and archive every one, up to 20 pages."
+      "fetchAllHint": "Walk this author's posts past the first page and archive every one, up to 20 pages.",
+      "deletePost": "Delete post",
+      "deletePostTitle": "Delete this post?",
+      "deletePostBody": "This post and any media stored for it will be deleted from this instance. The post stays on the platform. This cannot be undone and there is no trash."
     }
   },
   "watchlist": {

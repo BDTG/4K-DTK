@@ -516,6 +516,42 @@
   }
 }
 
+.tileWrap {
+  position: relative;
+}
+
+.tileDelete {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: rgb(0 0 0 / 62%);
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.88;
+  transition: opacity 0.16s ease, background-color 0.16s ease;
+}
+
+.tileDelete:hover {
+  opacity: 1;
+  background: var(--danger, #b42318);
+}
+
+.tileDelete:focus-visible {
+  outline: var(--focus-ring-width) solid var(--accent);
+  outline-offset: var(--focus-ring-offset);
+}
+
 .tile {
   position: relative;
   display: block;

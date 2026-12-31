@@ -5,6 +5,7 @@ import { Link, useLocation, useParams, useSearchParams } from 'wouter'
 import {
   Button,
   Card,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   Input,
@@ -125,8 +126,38 @@ export default function AuthorProfile() {
     setParams((prev) => patchParams(prev, { post: keyOf(row) }))
   }
 
-  // --- watchlist ------------------------------------------------------------
+  const [confirmingDelete, setConfirmingDelete] = useState<ArchivedRow | null>(null)
+  const formatters = useFormatters()
+
+  // --- delete post ---------------------------------------------------------
+  const destroyPost = useApiMutation<{ deleted: number; freed_bytes: number }, ArchivedRow>(
+    (row) =>
+      apiPost(paths.archive.delete, {
+        items: [{ platform: row.platform, content_id: row.content_id }],
+        media: true,
+      }),
+    {
+      onSuccess: (result, row) => {
+        if (opened && keyOf(opened) === keyOf(row)) closePost()
+        setConfirmingDelete(null)
+        void invalidate(['archive'])
+        toast.success(
+          t('library.toast.deleted', {
+            count: result.deleted,
+            size: formatters.bytes(result.freed_bytes),
+          }),
+        )
+      },
+      onError: (error) => {
+        toast.apiError(error, t('library.toast.deleteFailed'))
+      },
+    },
+  )
+
   const session = useSession()
+  const canDeletePost = atLeast(session.data?.role, 'operator')
+
+  // --- watchlist ------------------------------------------------------------
   const canManageWatchlist = atLeast(session.data?.role, 'operator')
   // Only Douyin profiles carry the sec_user_id the watchlist keys an author
   // by; TikTok archive rows are keyed by numeric id instead.
@@ -528,6 +559,13 @@ export default function AuthorProfile() {
                         onOpen={() => {
                           openPost(row)
                         }}
+                        onDelete={
+                          canDeletePost
+                            ? () => {
+                                setConfirmingDelete(row)
+                              }
+                            : undefined
+                        }
                       />
                     ))}
                   </div>
@@ -562,6 +600,21 @@ export default function AuthorProfile() {
             onAuthor={closePost}
             onTag={(tag) => {
               navigate(`/library?tag=${encodeURIComponent(tag)}`)
+            }}
+          />
+
+          <ConfirmDialog
+            open={confirmingDelete !== null}
+            danger
+            title={t('library.profile.deletePostTitle')}
+            description={t('library.profile.deletePostBody')}
+            confirmLabel={t('library.delete.action')}
+            loading={destroyPost.isPending}
+            onConfirm={() => {
+              if (confirmingDelete) destroyPost.mutate(confirmingDelete)
+            }}
+            onCancel={() => {
+              setConfirmingDelete(null)
             }}
           />
 
@@ -643,11 +696,13 @@ function PostTile({
   href,
   aliasName,
   onOpen,
+  onDelete,
 }: {
   row: ArchivedRow
   href: string
   aliasName?: string | null
   onOpen: () => void
+  onDelete?: () => void
 }) {
   const { t } = useTranslation(['console', 'common'])
   const formatters = useFormatters()
@@ -656,49 +711,66 @@ function PostTile({
   const caption = row.title || t('library.untitled')
 
   return (
-    <a
-      href={href}
-      className={styles.tile}
-      title={caption}
-      onClick={(event) => {
-        // Leave ctrl/cmd/middle clicks to the browser; plain clicks open the
-        // drawer in place so the profile (and the Authors tab) stays put.
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
-          return
-        event.preventDefault()
-        onOpen()
-      }}
-    >
-      {cover ? (
-        <img
-          src={cover}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => {
-            setBroken(true)
+    <div className={styles.tileWrap}>
+      <a
+        href={href}
+        className={styles.tile}
+        title={caption}
+        onClick={(event) => {
+          // Leave ctrl/cmd/middle clicks to the browser; plain clicks open the
+          // drawer in place so the profile (and the Authors tab) stays put.
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+            return
+          event.preventDefault()
+          onOpen()
+        }}
+      >
+        {cover ? (
+          <img
+            src={cover}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => {
+              setBroken(true)
+            }}
+          />
+        ) : (
+          <span className={styles.tileEmpty}>{t('library.untitled')}</span>
+        )}
+        {aliasName ? (
+          <span className={`${styles.tileChip} ${styles.tileAlias}`}>
+            {t('library.profile.aliasChip', { name: aliasName })}
+          </span>
+        ) : null}
+        {row.story ? (
+          <span className={`${styles.tileChip} ${styles.tileStory}`}>
+            {t('library.profile.storyBadge')}
+          </span>
+        ) : null}
+        <span className={`${styles.tileChip} ${styles.tileDuration}`}>
+          {row.duration_ms ? formatters.duration(row.duration_ms) : t('library.profile.albumBadge')}
+        </span>
+        <span className={styles.tileShade}>
+          <span className={styles.tileTitle}>{caption}</span>
+        </span>
+      </a>
+      {onDelete ? (
+        <button
+          type="button"
+          className={styles.tileDelete}
+          aria-label={t('library.profile.deletePost')}
+          title={t('library.profile.deletePost')}
+          onClick={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            onDelete()
           }}
-        />
-      ) : (
-        <span className={styles.tileEmpty}>{t('library.untitled')}</span>
-      )}
-      {aliasName ? (
-        <span className={`${styles.tileChip} ${styles.tileAlias}`}>
-          {t('library.profile.aliasChip', { name: aliasName })}
-        </span>
+        >
+          ×
+        </button>
       ) : null}
-      {row.story ? (
-        <span className={`${styles.tileChip} ${styles.tileStory}`}>
-          {t('library.profile.storyBadge')}
-        </span>
-      ) : null}
-      <span className={`${styles.tileChip} ${styles.tileDuration}`}>
-        {row.duration_ms ? formatters.duration(row.duration_ms) : t('library.profile.albumBadge')}
-      </span>
-      <span className={styles.tileShade}>
-        <span className={styles.tileTitle}>{caption}</span>
-      </span>
-    </a>
+    </div>
   )
 }
 

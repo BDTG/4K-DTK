@@ -2552,7 +2552,10 @@
       "inWatchlist": "已在监控",
       "watchAddFailed": "无法加入监控",
       "fetchAll": "获取全部作品",
-      "fetchAllHint": "翻过第一页，最多回溯 20 页，把这位作者的历史作品全部归档。"
+      "fetchAllHint": "翻过第一页，最多回溯 20 页，把这位作者的历史作品全部归档。",
+      "deletePost": "删除作品",
+      "deletePostTitle": "确定删除这个作品？",
+      "deletePostBody": "将从本实例删除这个作品以及为它保存的媒体文件。平台上的原作品不受影响。此操作不可撤销，也没有回收站。"
     }
   },
   "watchlist": {
